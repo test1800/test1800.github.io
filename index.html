@@ -13957,7 +13957,7 @@ const GLOBAL_PULSE_HISTORY_WORKERS={
     dollar:"https://financial-chart-history.rahdatair.workers.dev/",
     dollarHistory:"https://financial-chart-history.rahdatair.workers.dev/history",
     coin:"https://coin-chart-history.info-intoken.workers.dev/history",
-    crypto:"https://crypto-chart-history.ftara1398.workers.dev/"
+    crypto:"https://crypto-chart-history.ftara1398.workers.dev/history"
 };
 function globalPulseParseHistorySourceRows(text){
     const source=String(text||"").replace(/^\uFEFF/,"").trim();
@@ -14000,20 +14000,34 @@ async function globalPulseFetchHistoryWorker(url,label,timeoutMs=60000){
 async function globalPulseFetchOneSymbolHistory(symbol,timeoutMs=60000){
     const wanted=String(symbol||"").trim().toUpperCase();
     if(!wanted)throw new Error("Missing symbol");
+    // The Worker documents symbol history at /history?symbol=..., not /?symbol=...
     const url=GLOBAL_PULSE_HISTORY_WORKERS.crypto+"?symbol="+encodeURIComponent(wanted);
     const text=await globalPulseFetchHistoryWorker(url,wanted,timeoutMs);
     let rows;
     try{
-        const parsed=JSON.parse(String(text||"").replace(/^\\uFEFF/,"").trim());
-        if(Array.isArray(parsed)&&parsed.every(point=>Array.isArray(point)&&point.length>=2)){
-            return {type:"history",group:"GLOBAL",key:"global:"+wanted.toLowerCase(),symbol:wanted,name:wanted,count:parsed.length,precision:0,history:parsed.map(point=>[Number(point[0]),Number(point[1])]).filter(point=>Number.isFinite(point[0])&&point[0]>0&&Number.isFinite(point[1])&&point[1]>0)};
+        const parsed=JSON.parse(String(text||"").replace(/^\uFEFF/,"").trim());
+        const isPointArray=value=>Array.isArray(value)&&value.length>0&&value.every(point=>Array.isArray(point)&&point.length>=2);
+        if(isPointArray(parsed)){
+            const group=["XAUUSD","USOIL","SEKE","AUX18"].includes(wanted)?"GLOBAL":"CRYPTO";
+            const key=group==="GLOBAL"?({XAUUSD:"global:gold",USOIL:"global:oil",SEKE:"global:seke",AUX18:"global:aux18"}[wanted]):"crypto:"+wanted;
+            const history=parsed.map(point=>[Number(point[0]),Number(point[1])]).filter(point=>Number.isFinite(point[0])&&point[0]>0&&Number.isFinite(point[1])&&point[1]>0);
+            if(!history.length)throw new Error("History contains no valid price points");
+            return {type:"history",group,key,symbol:wanted,name:wanted,count:history.length,precision:0,history};
         }
         rows=globalPulseParseHistorySourceRows(text);
+        // Some Worker deployments wrap the record in data/result/record.
+        for(const candidate of [parsed?.data,parsed?.result,parsed?.record]){
+            if(candidate&&typeof candidate==="object"&&Array.isArray(candidate.history))rows.push(candidate);
+        }
     }catch(error){throw new Error("Invalid history response for "+wanted+": "+String(error?.message||error))}
-    const record=rows.find(row=>row&&row.type==="history"&&Array.isArray(row.history)&&String(row.symbol||"").trim().toUpperCase()===wanted);
-    if(!record)throw new Error("No valid history record for "+wanted);
-    if(!record.key)throw new Error("History record has no chart key for "+wanted);
-    return record;
+    const record=rows.find(row=>row&&Array.isArray(row.history)&&String(row.symbol||row.asset||row.name||"").trim().toUpperCase()===wanted)
+        ||rows.find(row=>row&&Array.isArray(row.history)&&String(row.key||row.id||"").toUpperCase().endsWith(":"+wanted));
+    if(!record)throw new Error("No valid history record for "+wanted+" (Worker response did not contain a matching symbol history)");
+    const group=["XAUUSD","USOIL","SEKE","AUX18"].includes(wanted)?"GLOBAL":"CRYPTO";
+    const fallbackKey=group==="GLOBAL"?({XAUUSD:"global:gold",USOIL:"global:oil",SEKE:"global:seke",AUX18:"global:aux18"}[wanted]):"crypto:"+wanted;
+    const history=record.history.map(point=>Array.isArray(point)?[Number(point[0]),Number(point[1])]:[Number(point?.t??point?.time??point?.timestamp),Number(point?.v??point?.value??point?.close)]).filter(point=>Number.isFinite(point[0])&&point[0]>0&&Number.isFinite(point[1])&&point[1]>0);
+    if(!history.length)throw new Error("History record for "+wanted+" contains no valid price points");
+    return {...record,type:"history",group:String(record.group||group).toUpperCase(),key:String(record.key||record.id||fallbackKey),symbol:wanted,name:String(record.name||wanted),count:history.length,history};
 }
 
 async function globalPulseRefreshAllHistorySources(extraSymbols=[]){
