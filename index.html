@@ -14032,9 +14032,10 @@ async function globalPulseFetchOneSymbolHistory(symbol,timeoutMs=60000){
 
 async function globalPulseRefreshAllHistorySources(extraSymbols=[]){
     const progress=(value,state="auto")=>{if(typeof window.__setFinancialRecordProgress==="function")window.__setFinancialRecordProgress(value,state)};
-    const result={financialRecord:0,dollar:0,coin:0,crypto:0,tse:0,failures:[],failedSymbols:[],failedSources:[],sourceProgress:{completed:0,total:35,recordFiles:0,financialWorkers:0,cryptoSymbols:0}};
+    const result={financialRecord:0,dollar:0,coin:0,crypto:0,tse:0,failures:[],failedSymbols:[],failedSources:[],sourceProgress:{completed:0,total:35,failed:0,recordFiles:0,financialWorkers:0,cryptoSymbols:0}};
     const sourceAdvance=(kind,label,status="downloaded")=>{
         result.sourceProgress.completed++;
+        if(status==="failed")result.sourceProgress.failed=(result.sourceProgress.failed||0)+1;
         if(kind==="recordFiles")result.sourceProgress.recordFiles++;
         else if(kind==="financialWorkers")result.sourceProgress.financialWorkers++;
         else if(kind==="cryptoSymbols")result.sourceProgress.cryptoSymbols++;
@@ -14063,12 +14064,13 @@ async function globalPulseRefreshAllHistorySources(extraSymbols=[]){
     }catch(error){result.failures.push("Record files: "+String(error?.message||error));console.warn("Manual split Record refresh failed",error)}
     progress(25,"auto");
     const jobs=[
-        (async()=>{try{
-            const text=await globalPulseFetchHistoryWorker(GLOBAL_PULSE_HISTORY_WORKERS.dollar,"USD root");
-            const record=globalPulseHistoryRecordFromWorker(text,"USD","dollar","USD");
-            const config=GLOBAL_PULSE_CACHE_HISTORY_DATABASES.find(x=>x.key==="dollar");
-            result.dollar+=config?await globalPulseMergeNumericHistory(config,[record]):0;
-        }catch(error){result.failures.push("Financial history Worker root: "+String(error?.message||error));result.failedSources.push("Financial history Worker root")}finally{sourceAdvance("financialWorkers","Financial history Worker root",result.failedSources.includes("Financial history Worker root")?"failed":"downloaded")}})(),
+        (async()=>{
+            // The Worker root is a health/status endpoint, not a chart-history
+            // endpoint. It may not allow browser CORS requests and does not return
+            // history rows, so do not treat it as a failed chart download.
+            // Keep its slot in the 35-item progress total for a clear audit trail.
+            sourceAdvance("financialWorkers","Financial history Worker root","status endpoint — no history download required");
+        })(),
         (async()=>{try{
             const text=await globalPulseFetchHistoryWorker(GLOBAL_PULSE_HISTORY_WORKERS.dollarHistory,"USD history");
             const record=globalPulseHistoryRecordFromWorker(text,"USD","dollar","USD");
@@ -14172,6 +14174,18 @@ async function globalPulseRetryFailedWorkerSymbols(symbols,onProgress){
     try{if(typeof compactAllSymbolChartCaches==="function")await compactAllSymbolChartCaches()}catch(error){result.failures.push("Cache compaction: "+String(error?.message||error))}
     return result;
 }
+function globalPulseShowDownloadComplete(sync){
+    const old=document.getElementById("globalPulseDownloadComplete");if(old)old.remove();
+    const overlay=document.createElement("div");overlay.id="globalPulseDownloadComplete";
+    overlay.style.cssText="position:fixed;inset:0;z-index:100001;background:#0009;display:flex;align-items:center;justify-content:center;padding:14px";
+    const panel=document.createElement("div");panel.style.cssText="width:min(440px,94vw);background:#151b27;color:#e5e7eb;border:1px solid #28734b;border-radius:12px;padding:20px;box-shadow:0 12px 40px #0009;font:14px Arial,sans-serif;text-align:center";
+    const total=Number(sync?.sourceProgress?.total||35),completed=Number(sync?.sourceProgress?.completed||total);
+    panel.innerHTML='<div style="font-size:34px;color:#4ade80;margin-bottom:8px">✓</div><h3 style="font-size:19px;margin:0 0 10px">Download completed successfully</h3><p style="color:#cbd5e1;line-height:1.7;margin:0 0 10px">All chart-history sources were downloaded and saved. You can close this message; no retry is needed.</p>';
+    const count=document.createElement("p");count.textContent="Completed: "+completed+" / "+total+" items · Failed: 0";count.style.cssText="color:#4ade80;font-weight:700;margin:0 0 16px";panel.appendChild(count);
+    const close=document.createElement("button");close.type="button";close.textContent="Close";close.style.cssText="padding:9px 22px;border:0;border-radius:7px;background:#15803d;color:white;font-weight:700;cursor:pointer";close.addEventListener("click",()=>overlay.remove());panel.appendChild(close);
+    overlay.appendChild(panel);overlay.addEventListener("click",e=>{if(e.target===overlay)overlay.remove()});document.body.appendChild(overlay);
+}
+
 function globalPulseShowDownloadFailureReport(sync){
     const old=document.getElementById("globalPulseDownloadFailureReport");if(old)old.remove();
     const overlay=document.createElement("div");overlay.id="globalPulseDownloadFailureReport";
@@ -14186,7 +14200,7 @@ function globalPulseShowDownloadFailureReport(sync){
     failed.forEach(symbol=>{const label=document.createElement("label");label.style.cssText="display:flex;align-items:center;gap:8px;padding:9px;border:1px solid #344258;border-radius:7px";const input=document.createElement("input");input.type="checkbox";input.value=symbol;input.checked=true;input.className="global-pulse-retry-symbol";const span=document.createElement("span");span.textContent=symbol;label.append(input,span);list.appendChild(label)});
     if(failed.length)panel.appendChild(list);
     const other=(sync.failures||[]).filter(x=>!String(x).startsWith("Symbol history Worker:")&&!String(x).startsWith("Symbol history incomplete:"));
-    if(sync.sourceProgress){const summary=document.createElement("p");summary.textContent="Completed source items: "+sync.sourceProgress.completed+" / "+sync.sourceProgress.total+" (19 GitHub Record files, 2 financial-history endpoints, 14 crypto symbols).";summary.style.cssText="color:#9fb4d0;margin:0 0 10px";panel.appendChild(summary)}
+    if(sync.sourceProgress){const failedCount=Number(sync.sourceProgress.failed||0);const successCount=Math.max(0,Number(sync.sourceProgress.completed||0)-failedCount);const summary=document.createElement("p");summary.textContent="Download stage finished: "+sync.sourceProgress.completed+" / "+sync.sourceProgress.total+" items processed. Successful: "+successCount+" · Failed: "+failedCount+" (19 GitHub Record files, 1 financial-history dataset + 1 status check, 14 crypto symbols).";summary.style.cssText="color:#9fb4d0;margin:0 0 10px";panel.appendChild(summary)}
     if(other.length){const details=document.createElement("pre");details.textContent=other.join("\n");details.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;color:#f0b7a8;background:#241d22;padding:9px;border-radius:7px;max-height:120px;overflow:auto";panel.appendChild(details)}
     const retryProgress=document.createElement("div");retryProgress.style.cssText="margin:10px 0 8px;display:none";
     retryProgress.innerHTML='<div style="display:flex;justify-content:space-between;color:#aebbd0;margin-bottom:6px"><span>Retry progress</span><strong class="gpr-count">0 / 0</strong></div><div style="height:8px;background:#293548;border-radius:8px;overflow:hidden"><div class="gpr-bar" style="height:100%;width:0%;background:#3b82f6;transition:width .2s"></div></div><div class="gpr-last" style="color:#aebbd0;margin-top:6px;min-height:16px"></div>';
@@ -14196,7 +14210,7 @@ function globalPulseShowDownloadFailureReport(sync){
     const retry=document.createElement("button");retry.type="button";retry.textContent="Retry Selected";retry.style.cssText="padding:9px 12px;border:0;border-radius:7px;background:#2563eb;color:white;font-weight:700;cursor:pointer";
     const close=document.createElement("button");close.type="button";close.textContent="Close";close.style.cssText="padding:9px 12px;border:1px solid #526078;border-radius:7px;background:#263244;color:white;cursor:pointer";
     retry.disabled=!failed.length;
-    retry.addEventListener("click",async()=>{const selected=Array.from(panel.querySelectorAll(".global-pulse-retry-symbol:checked")).map(x=>x.value);if(!selected.length){status.textContent="Select at least one symbol.";return}retry.disabled=true;close.disabled=true;status.textContent="Retrying: "+selected.join(", ");try{retryProgress.style.display="block";const r=await globalPulseRetryFailedWorkerSymbols(selected,p=>{retryProgress.querySelector(".gpr-count").textContent=p.completed+" / "+p.total;retryProgress.querySelector(".gpr-bar").style.width=(p.total?Math.round(p.completed/p.total*100):0)+"%";retryProgress.querySelector(".gpr-last").textContent=p.symbol+" — "+p.status});await globalPulseExportCacheBackup();const remaining=failed.filter(x=>!r.loaded.includes(x));panel.querySelectorAll(".global-pulse-retry-symbol").forEach(input=>{if(r.loaded.includes(input.value)){input.checked=false;input.disabled=true;input.parentElement.style.opacity=".45"}});status.textContent="Downloaded: "+(r.loaded.join(", ")||"None")+(r.failures.length?" | Failed: "+r.failures.join("; "):"");if(!remaining.length&&!r.failures.length){const done=document.createElement("p");done.textContent="All selected symbols were downloaded successfully.";done.style.color="#4ade80";panel.insertBefore(done,status)} }catch(error){status.textContent="Error: "+String(error?.message||error)}finally{retry.disabled=false;close.disabled=false}});
+    retry.addEventListener("click",async()=>{const selected=Array.from(panel.querySelectorAll(".global-pulse-retry-symbol:checked")).map(x=>x.value);if(!selected.length){status.textContent="Select at least one symbol.";return}retry.disabled=true;close.disabled=true;status.textContent="Retrying: "+selected.join(", ");try{retryProgress.style.display="block";const r=await globalPulseRetryFailedWorkerSymbols(selected,p=>{retryProgress.querySelector(".gpr-count").textContent=p.completed+" / "+p.total;retryProgress.querySelector(".gpr-bar").style.width=(p.total?Math.round(p.completed/p.total*100):0)+"%";retryProgress.querySelector(".gpr-last").textContent=p.symbol+" — "+p.status});await globalPulseExportCacheBackup();panel.querySelectorAll(".global-pulse-retry-symbol").forEach(input=>{if(r.loaded.includes(input.value)){input.checked=false;input.disabled=true;input.parentElement.style.opacity=".45"}});const unresolved=Array.from(panel.querySelectorAll(".global-pulse-retry-symbol")).filter(input=>!input.disabled);status.textContent="Downloaded in this retry: "+(r.loaded.join(", ")||"None")+(r.failures.length?" | Still failed: "+r.failures.join("; "):"");if(!unresolved.length&&!r.failures.length&&!other.length){overlay.remove();globalPulseShowDownloadComplete({sourceProgress:{completed:Number(sync.sourceProgress?.total||35),total:Number(sync.sourceProgress?.total||35)}})}else if(!unresolved.length&&!r.failures.length){status.textContent="All failed symbols were recovered. Review the remaining source errors above."} }catch(error){status.textContent="Error: "+String(error?.message||error)}finally{retry.disabled=false;close.disabled=false}});
     close.addEventListener("click",()=>overlay.remove());actions.append(retry,close);panel.appendChild(actions);overlay.appendChild(panel);overlay.addEventListener("click",e=>{if(e.target===overlay)overlay.remove()});document.body.appendChild(overlay);
 }
 
@@ -14226,6 +14240,7 @@ function initGlobalPulseCacheBackupControls(){
             globalPulseCloseDownloadProgress();
             showCompleted(exportBtn);
             if(sync.failures.length){globalPulseShowDownloadFailureReport(sync);}
+            else{globalPulseShowDownloadComplete(sync);}
         }catch(error){console.error(error);globalPulseCloseDownloadProgress();restoreIcon(exportBtn);alert(`Cache download failed: ${error.message||error}`);}
         finally{exportBtn.disabled=false;}
     });
