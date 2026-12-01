@@ -24300,7 +24300,7 @@ async function rahLiveCommodity(item,generation){
  }
  function scheduleReconnect(){if(retryTimer)return;retryTimer=setTimeout(()=>{retryTimer=null;retryDelay=Math.min(30000,retryDelay*1.7);connect()},retryDelay);}
  function send(){const text=inputEl.value.trim();if(!text)return;if(!socket||socket.readyState!==WebSocket.OPEN){setStatus('هنوز به سرور متصل نیستید؛ پیام ارسال نشد.',false);return;}const name=(nameEl.value.trim()||'Trader').slice(0,24);safeStore.set('csc_chat_name',name);socket.send(JSON.stringify({type:'message',name,text:text.slice(0,1000)}));inputEl.value='';inputEl.style.height='40px';inputEl.focus();}
- function open(){overlay.classList.add('open');overlay.setAttribute('aria-hidden','false');markRead();connect();setTimeout(()=>inputEl.focus(),80);}
+ function open(){requestChatNotificationPermission();overlay.classList.add('open');overlay.setAttribute('aria-hidden','false');markRead();connect();setTimeout(()=>inputEl.focus(),80);}
  function close(){overlay.classList.remove('open');overlay.setAttribute('aria-hidden','true');openBtn.focus();}
  // Bind directly and through document capture: resilient to dashboard scripts that rebuild header nodes.
  openBtn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();open()});
@@ -24308,7 +24308,7 @@ async function rahLiveCommodity(item,generation){
  closeBtn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();close()});overlay.addEventListener('click',e=>{if(e.target===overlay)close()});
  sendBtn.addEventListener('click',send);inputEl.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});inputEl.addEventListener('input',()=>{inputEl.style.height='40px';inputEl.style.height=Math.min(90,inputEl.scrollHeight)+'px'});nameEl.addEventListener('change',()=>{safeStore.set('csc_chat_name',nameEl.value.trim().slice(0,24));if(socket&&socket.readyState===WebSocket.OPEN){socket.close(1000,'nickname changed');setTimeout(connect,250)}});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&overlay.classList.contains('open'))close()});
  // Establish presence while the page is open, not only while the dialog is visible.
- showUnread();requestChatNotificationPermission();connect();window.addEventListener('pagehide',()=>{if(retryTimer)clearTimeout(retryTimer);if(socket)socket.close(1000,'page closed')});
+ showUnread();connect();window.addEventListener('pagehide',()=>{if(retryTimer)clearTimeout(retryTimer);if(socket)socket.close(1000,'page closed')});
 })();
 </script>
 </body>
