@@ -26526,6 +26526,9 @@ async function rahLiveCommodity(item,generation){
   </section>
   
   <div id="cscChatMessages"><div id="cscChatEmpty">برای اتصال امن، کلید مشترک گروه را وارد کنید.</div></div>
+  <button id="cscChatScrollBottom" type="button" aria-label="رفتن به آخرین پیام" title="رفتن به آخرین پیام" hidden>
+   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4.5v14m-6-6 6 6 6-6"/></svg>
+  </button>
   <div id="cscChatComposer">
    <button id="cscChatSend" type="button" aria-label="ارسال پیام" title="ارسال پیام"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21.7 2.3 14.4 21.1c-.18.47-.84.49-1.05.03l-3.6-7.9-7.9-3.6c-.46-.21-.44-.87.03-1.05L21.7 2.3Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="m9.75 13.25 5.1-5.1" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg></button>
    <button id="cscChatEmoji" type="button" aria-label="انتخاب شکلک" title="انتخاب شکلک" aria-expanded="false">☺</button>
@@ -26639,9 +26642,11 @@ async function rahLiveCommodity(item,generation){
  document.getElementById('cscE2eeCancel')?.addEventListener('click',()=>{e2eeHide();if(!chatCryptoKey)setStatus('برای مشاهده و ارسال پیام‌ها باید کلید گروه وارد شود.',false)});
  keyBtn?.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();e2eeShow();});
  function showUnread(){if(!unreadBadge)return;unreadBadge.textContent=unreadCount>99?'99+':String(unreadCount);unreadBadge.hidden=unreadCount<=0}
- const CHAT_SOUND_URL='./file/babyding.mp3';let chatAudio=null;function playChatSound(){try{if(!chatAudio){chatAudio=new Audio(CHAT_SOUND_URL);chatAudio.preload='auto'}chatAudio.currentTime=0;const p=chatAudio.play();if(p&&p.catch)p.catch(()=>{})}catch(_){}}
- function notifyChatUnread(m){if(suppressChatNotifications)return;playChatSound();const title='SHADI Chat',sender=String(m?.name||'Trader').slice(0,24);/* Never expose plaintext or ciphertext in OS notifications. */const body=sender+': پیام جدید';const uniqueTag='crypto-signal-chat-'+String(m?.id||Date.now());try{if(window.AndroidNotifications&&typeof window.AndroidNotifications.showNotification==='function'){window.AndroidNotifications.showNotification('CHAT',title,body);return}}catch(_){}try{if('Notification'in window&&Notification.permission==='granted'){const n=new Notification(title,{body,icon:'./icon-192.png',tag:uniqueTag,renotify:true,requireInteraction:true});n.onclick=()=>{try{window.focus();open()}catch(_){}}}}catch(_){}}
+ const CHAT_SOUND_URL='./file/SHADI-Chat.mp3';let chatAudio=null;function playChatSound(){try{if(!chatAudio){chatAudio=new Audio(CHAT_SOUND_URL);chatAudio.preload='auto'}chatAudio.currentTime=0;const p=chatAudio.play();if(p&&p.catch)p.catch(()=>{})}catch(_){}}
+ function setNativeChatOpen(isOpen){try{if(window.AndroidNotifications&&typeof window.AndroidNotifications.setChatWindowOpen==='function')window.AndroidNotifications.setChatWindowOpen(!!isOpen)}catch(_){}}
+ function notifyChatUnread(m){if(suppressChatNotifications)return;const title='SHADI Chat',sender=String(m?.name||'Trader').replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').trim().slice(0,24)||'Trader';/* Never expose plaintext or ciphertext in OS notifications. */const body=sender+': پیام جدید',messageId=String(m?.id||('chat-'+Date.now()));const uniqueTag='crypto-signal-chat-'+messageId;try{if(window.AndroidNotifications&&typeof window.AndroidNotifications.showChatNotification==='function'){window.AndroidNotifications.showChatNotification(messageId,sender);return}if(window.AndroidNotifications&&typeof window.AndroidNotifications.showNotification==='function'){window.AndroidNotifications.showNotification('CHAT',title,body);return}}catch(_){}if(!overlay.classList.contains('open'))playChatSound();else{try{if(window.AndroidNotifications&&typeof window.AndroidNotifications.setChatWindowOpen==='function'){}else{const ac=new (window.AudioContext||window.webkitAudioContext)();const osc=ac.createOscillator(),gain=ac.createGain();osc.frequency.value=880;gain.gain.value=.025;osc.connect(gain);gain.connect(ac.destination);osc.start();osc.stop(ac.currentTime+.035);setTimeout(()=>ac.close(),100)}}catch(_){}}try{if('Notification'in window&&Notification.permission==='granted'){const n=new Notification(title,{body,icon:'./icon-192.png',tag:uniqueTag,renotify:true,requireInteraction:true});n.onclick=()=>{try{window.focus();open()}catch(_){}}}}catch(_){}}
  function requestChatNotificationPermission(){try{if('Notification'in window&&Notification.permission==='default')Notification.requestPermission().catch(()=>{})}catch(_){}}
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)setNativeChatOpen(!!overlay.classList.contains('open'));else setNativeChatOpen(false)});
  function markRead(){unreadCount=0;lastRead=Date.now();safeStore.set(LAST_READ_KEY,String(lastRead));showUnread()}
  function setStatus(t,online){if(statusEl)statusEl.textContent=t;connected=!!online;if(dot)dot.classList.toggle('online',connected)}
  function updateQueueStatus(){if(outbox.length){setStatus(outbox.length+' پیام رمز‌شده در صف ارسال؛ ارسال خودکار به ترتیب…',!!(socket&&socket.readyState===WebSocket.OPEN))}else if(socket&&socket.readyState===WebSocket.OPEN){setStatus('متصل هستید؛ پیام‌ها به‌صورت رمزنگاری‌شده ارسال می‌شوند.',true)}}
@@ -26651,7 +26656,7 @@ async function rahLiveCommodity(item,generation){
  function requestDelete(m){if(!m||!m.id)return;if(!confirm('این پیام برای همه کاربران حذف شود؟'))return;if(socket&&socket.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'delete',id:String(m.id)}));setStatus('درخواست حذف پیام برای همه ارسال شد…',true)}else{hideMessage(m.id);setStatus('اتصال قطع است؛ پیام فقط از نمایش شما حذف شد.',false)}}
  function removePendingMessage(requestId){if(!requestId)return;const node=Array.from(messagesEl.querySelectorAll('.csc-msg-pending')).find(el=>el.dataset.clientMessageId===String(requestId));if(node)node.remove()}
  function renderPendingMessage(item){if(!item||!item.clientMessageId||Array.from(messagesEl.querySelectorAll('.csc-msg-pending')).some(el=>el.dataset.clientMessageId===item.clientMessageId))return;const empty=document.getElementById('cscChatEmpty');if(empty)empty.remove();const wrap=document.createElement('div');wrap.className='csc-msg mine csc-msg-pending';wrap.dataset.clientMessageId=item.clientMessageId;wrap.style.opacity='.72';const meta=document.createElement('div');meta.className='csc-msg-meta';const who=document.createElement('span');who.className='csc-msg-name';who.textContent=item.name||'Trader';const when=document.createElement('span');when.textContent=timeLabel(item.createdAt||Date.now());const state=document.createElement('span');state.textContent='Sending…';state.style.fontSize='10px';state.style.opacity='.8';meta.append(who,when,state);const bubble=document.createElement('div');bubble.className='csc-msg-bubble';bubble.textContent=String(item.preview||(item.keyValid===false?'پیام صف با این کلید قابل رمزگشایی نیست.':'پیام رمزنگاری‌شده در صف ارسال')).slice(0,1000);wrap.append(meta,bubble);messagesEl.appendChild(wrap);while(messagesEl.children.length>120)messagesEl.removeChild(messagesEl.firstChild);messagesEl.scrollTop=messagesEl.scrollHeight}
- async function renderMessage(m){if(!m||!m.id||seen.has(String(m.id)))return;seen.add(String(m.id));if(m.clientMessageId)removePendingMessage(m.clientMessageId);if(hiddenIds.includes(String(m.id)))return;let displayText='',problem='';try{displayText=await e2eeDecrypt(m.text)}catch(err){problem=String(m.text||'').startsWith(E2EE_PREFIX)?'decrypt':'legacy';displayText=String(m.text||'').startsWith(E2EE_PREFIX)?'رمزگشایی ناموفق؛ کلید گروه یکسان نیست یا پیام آسیب دیده است.':'پیام قدیمیِ بدون رمزنگاری است و برای امنیت نمایش داده نمی‌شود.'}const messageTime=Number(m.ts)||Date.now();if(m.clientId!==clientId&&messageTime>lastRead&&!overlay.classList.contains('open')){unreadCount++;showUnread();notifyChatUnread(m)}const empty=document.getElementById('cscChatEmpty');if(empty)empty.remove();const wrap=document.createElement('div');wrap.className='csc-msg'+(m.clientId===clientId?' mine':'');if(problem)wrap.dataset.chatIssue=problem;wrap.dataset.messageId=String(m.id);const meta=document.createElement('div');meta.className='csc-msg-meta';const who=document.createElement('span');who.className='csc-msg-name';who.textContent=m.name||'Trader';meta.append(who);const bubble=document.createElement('div');bubble.className='csc-msg-bubble';bubble.textContent=String(displayText||'').slice(0,1000);const footer=document.createElement('div');footer.className='csc-msg-footer';const when=document.createElement('span');when.className='csc-msg-time';when.textContent=timeLabel(m.ts||Date.now());const del=document.createElement('button');del.type='button';del.className='csc-msg-delete';del.textContent='×';del.title='حذف پیام';del.setAttribute('aria-label','حذف پیام');del.addEventListener('click',()=>requestDelete(m));footer.append(when,del);bubble.appendChild(footer);wrap.append(meta,bubble);messagesEl.appendChild(wrap);while(messagesEl.children.length>120)messagesEl.removeChild(messagesEl.firstChild);messagesEl.scrollTop=messagesEl.scrollHeight}
+ async function renderMessage(m){if(!m||!m.id||seen.has(String(m.id)))return;seen.add(String(m.id));if(m.clientMessageId)removePendingMessage(m.clientMessageId);if(hiddenIds.includes(String(m.id)))return;let displayText='',problem='';try{displayText=await e2eeDecrypt(m.text)}catch(err){problem=String(m.text||'').startsWith(E2EE_PREFIX)?'decrypt':'legacy';displayText=String(m.text||'').startsWith(E2EE_PREFIX)?'رمزگشایی ناموفق؛ کلید گروه یکسان نیست یا پیام آسیب دیده است.':'پیام قدیمیِ بدون رمزنگاری است و برای امنیت نمایش داده نمی‌شود.'}const messageTime=Number(m.ts)||Date.now();if(m.clientId!==clientId&&messageTime>lastRead){if(!overlay.classList.contains('open')){unreadCount++;showUnread()}notifyChatUnread(m)}const empty=document.getElementById('cscChatEmpty');if(empty)empty.remove();const wrap=document.createElement('div');wrap.className='csc-msg'+(m.clientId===clientId?' mine':'');if(problem)wrap.dataset.chatIssue=problem;wrap.dataset.messageId=String(m.id);const meta=document.createElement('div');meta.className='csc-msg-meta';const who=document.createElement('span');who.className='csc-msg-name';who.textContent=m.name||'Trader';meta.append(who);const bubble=document.createElement('div');bubble.className='csc-msg-bubble';bubble.textContent=String(displayText||'').slice(0,1000);const footer=document.createElement('div');footer.className='csc-msg-footer';const when=document.createElement('span');when.className='csc-msg-time';when.textContent=timeLabel(m.ts||Date.now());const del=document.createElement('button');del.type='button';del.className='csc-msg-delete';del.textContent='×';del.title='حذف پیام';del.setAttribute('aria-label','حذف پیام');del.addEventListener('click',()=>requestDelete(m));footer.append(when,del);bubble.appendChild(footer);wrap.append(meta,bubble);messagesEl.appendChild(wrap);while(messagesEl.children.length>120)messagesEl.removeChild(messagesEl.firstChild);messagesEl.scrollTop=messagesEl.scrollHeight}
  let ownConnectedAt=0,ownDeviceInfo=null,onlineDetailsTimer=null;
  const onlineDetails=document.getElementById('cscOnlineDetails'),onlineRows=document.getElementById('cscOnlineRows'),onlineTotal=document.getElementById('cscOnlineTotal'),onlineKnown=document.getElementById('cscOnlineKnown'),onlineOther=document.getElementById('cscOnlineOther'),onlineSubtitle=document.getElementById('cscOnlineSubtitle'),onlineLimit=document.getElementById('cscOnlineLimit');
  function detectOwnDevice(){const ua=navigator.userAgent||'',platform=navigator.userAgentData?.platform||navigator.platform||'';let os='نامشخص',device='Desktop',browser='مرورگر نامشخص';if(/Android/i.test(ua)){os='Android';device=/Mobile/i.test(ua)?'Mobile':'Tablet'}else if(/iPhone|iPad|iPod/i.test(ua)){os=/iPad/i.test(ua)?'iPad':'iPhone';device='Mobile'}else if(/Windows/i.test(ua)||/Win/i.test(platform))os='Windows';else if(/Mac OS|Macintosh/i.test(ua)||/Mac/i.test(platform))os='macOS';else if(/Linux/i.test(ua)||/Linux/i.test(platform))os='Linux';if(/Edg\//i.test(ua))browser='Microsoft Edge';else if(/OPR\//i.test(ua))browser='Opera';else if(/Firefox\//i.test(ua))browser='Firefox';else if(/Chrome\//i.test(ua)&&!/Edg\//i.test(ua))browser='Chrome';else if(/Safari\//i.test(ua)&&!/Chrome\//i.test(ua))browser='Safari';let region='منطقه زمانی نامشخص';try{region=Intl.DateTimeFormat().resolvedOptions().timeZone||region}catch(_){}return {device,os,browser,region,language:(navigator.language||'نامشخص'),screen:(screen.width||0)+' × '+(screen.height||0),network:navigator.onLine?'Online':'Offline',connection:navigator.connection?.effectiveType||navigator.mozConnection?.type||navigator.webkitConnection?.type||'نامشخص'} }
@@ -26673,8 +26678,8 @@ async function rahLiveCommodity(item,generation){
   ws.onclose=()=>{if(socket!==ws)return;if(!chatLeaving)chatIssue('link');chatOK('sync');socket=null;connectionReady=false;if(refreshBtn)refreshBtn.classList.remove('is-refreshing');clearAckTimer();inFlightBatch=null;setStatus('ارتباط قطع شد؛ پیام‌های رمز‌شده در صف محفوظ‌اند و اتصال مجدد انجام می‌شود…',false);if(presenceEl)presenceEl.textContent='Reconnecting…';scheduleReconnect()}}
  function scheduleReconnect(){if(retryTimer)return;retryTimer=setTimeout(()=>{retryTimer=null;retryDelay=Math.min(30000,Math.round(retryDelay*1.6));connect()},retryDelay)}
  async function send(){const text=inputEl.value.trim();if(!text)return;if(!await ensureEncryptionReady(true))return;const name=(nameEl.value.trim()||'Trader').slice(0,24);if(outbox.length>=MAX_OUTBOX){chatIssue('queue');setStatus('صف ارسال پر است؛ پس از ارسال پیام‌های قبلی دوباره تلاش کنید.',connected);return}try{const item={clientMessageId:makeMessageId(),name,text:await e2eeEncrypt(text.slice(0,1000)),preview:text.slice(0,1000),createdAt:Date.now(),keyValid:true};chatOK('crypto');outbox.push(item);if(!persistOutbox()){outbox.pop();checkQueue();setStatus('ذخیره پیام رمز‌شده در دستگاه ناموفق بود؛ متن از کادر پاک نشد.',connected);return}safeStore.set('csc_chat_name',name);renderPendingMessage(item);inputEl.value='';inputEl.style.height='40px';updateCharCount();inputEl.focus();updateQueueStatus();connect();pumpOutbox()}catch(err){chatIssue('crypto');setStatus('رمزنگاری پیام ناموفق بود: '+String(err.message||err),false)}}
- async function open(){requestChatNotificationPermission();overlay.classList.add('open');overlay.setAttribute('aria-hidden','false');markRead();if(!await ensureEncryptionReady(true))return;connect();setTimeout(()=>inputEl.focus(),80)}
- function close(){toggleOnlineDetails(false);overlay.classList.remove('open');overlay.setAttribute('aria-hidden','true');if(openBtn&&typeof openBtn.focus==='function')openBtn.focus()}
+ async function open(){requestChatNotificationPermission();overlay.classList.add('open');overlay.setAttribute('aria-hidden','false');setNativeChatOpen(true);markRead();if(!await ensureEncryptionReady(true))return;connect();setTimeout(()=>inputEl.focus(),80)}
+ function close(){toggleOnlineDetails(false);overlay.classList.remove('open');overlay.setAttribute('aria-hidden','true');setNativeChatOpen(false);if(openBtn&&typeof openBtn.focus==='function')openBtn.focus()}
  function refreshChat(){if(refreshBtn)refreshBtn.classList.add('is-refreshing');setStatus('در حال دریافت دوباره پیام‌های رمزنگاری‌شده…',false);if(retryTimer){clearTimeout(retryTimer);retryTimer=null}clearAckTimer();inFlightBatch=null;connectionReady=false;const old=socket;socket=null;if(old){try{old.close(4001,'manual chat refresh')}catch(_){}}setTimeout(()=>{if(chatCryptoKey)connect();else if(refreshBtn)refreshBtn.classList.remove('is-refreshing')},180)}
  // Keep the original draggable and resizable floating chat panel.
  const PANEL_GEOMETRY_KEY='shadi_chat_panel_geometry_v1';const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
@@ -26704,6 +26709,39 @@ async function rahLiveCommodity(item,generation){
  window.__shadiChatUnlock=async()=>{if(await ensureEncryptionReady(false)){await restoreEncryptedOutbox();connect()}};
  showUnread();if(outbox.length){checkQueue();updateQueueStatus()}
  window.addEventListener('pagehide',()=>{chatLeaving=true;if(retryTimer)clearTimeout(retryTimer);clearAckTimer();if(socket)socket.close(1000,'page closed')});
+ // Optional Telegram-style jump-to-latest button. Isolated so it can never
+ // interrupt the original chat initialization or prevent the panel opening.
+ try{
+  const jumpBtn=document.getElementById('cscChatScrollBottom');
+  if(jumpBtn&&messagesEl&&overlay&&panel){
+   let queued=false;
+   const update=()=>{
+    try{
+     const hasMessages=!!messagesEl.querySelector('.csc-msg');
+     const maxScroll=Math.max(0,messagesEl.scrollHeight-messagesEl.clientHeight);
+     const away=maxScroll-messagesEl.scrollTop;
+     const visible=overlay.classList.contains('open')&&hasMessages&&maxScroll>24&&away>32;
+     jumpBtn.hidden=!visible;
+     if(visible){const a=messagesEl.getBoundingClientRect(),b=panel.getBoundingClientRect();jumpBtn.style.top=Math.round(Math.max(8,a.bottom-b.top-38))+'px';}
+    }catch(_){jumpBtn.hidden=true;}
+   };
+   const queue=()=>{
+    if(queued)return;queued=true;
+    const run=()=>{queued=false;update();};
+    try{if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(run);else window.setTimeout(run,16);}
+    catch(_){queued=false;try{update();}catch(__){}}
+   };
+   messagesEl.addEventListener('scroll',queue,{passive:true});
+   jumpBtn.addEventListener('click',()=>{
+    try{if(typeof messagesEl.scrollTo==='function')messagesEl.scrollTo({top:messagesEl.scrollHeight,behavior:'smooth'});else messagesEl.scrollTop=messagesEl.scrollHeight;}
+    catch(_){messagesEl.scrollTop=messagesEl.scrollHeight;}
+    queue();
+   });
+   try{new MutationObserver(queue).observe(messagesEl,{childList:true,subtree:true,characterData:true});}catch(_){}
+   try{new MutationObserver(queue).observe(overlay,{attributes:true,attributeFilter:['class']});}catch(_){}
+   window.addEventListener('resize',queue,{passive:true});queue();
+  }
+ }catch(error){try{console.warn('SHADI Chat jump button disabled',error);}catch(_){}}
 })();
 </script>
 <script id="global-tse-supervisor-messages-script">
@@ -28294,4 +28332,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 }
 #cscChatSend:active {transform:scale(.94)!important;}
 #cscChatSend:disabled {opacity:.48!important;}
+</style>
+
+<style id="shadi-chat-scroll-to-latest">
+#cscChatPanel{position:relative;}
+#cscChatScrollBottom{position:absolute!important;z-index:30!important;right:13px!important;top:50%;width:29px!important;min-width:29px!important;height:29px!important;display:flex!important;align-items:center!important;justify-content:center!important;padding:0!important;margin:0!important;box-sizing:border-box!important;border:1px solid rgba(148,163,184,.19)!important;border-radius:50%!important;background:rgba(35,49,68,.88)!important;color:rgba(207,220,237,.78)!important;box-shadow:0 2px 6px rgba(0,0,0,.20)!important;opacity:.76!important;cursor:pointer!important;-webkit-tap-highlight-color:transparent!important;}
+#cscChatScrollBottom svg{width:15px!important;height:15px!important;fill:none!important;stroke:currentColor!important;stroke-width:1.9!important;stroke-linecap:round!important;stroke-linejoin:round!important}
+#cscChatScrollBottom:hover{opacity:.98!important;background:rgba(49,67,91,.96)!important;color:#e3edf8!important}
+#cscChatScrollBottom:active{transform:scale(.92)!important}
+#cscChatScrollBottom[hidden]{display:none!important}
+@media(max-width:600px){#cscChatScrollBottom{right:11px!important;width:28px!important;min-width:28px!important;height:28px!important;opacity:.72!important}}
+@media(prefers-reduced-motion:reduce){#cscChatScrollBottom{transition:none!important}}
 </style>

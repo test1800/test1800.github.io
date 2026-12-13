@@ -624,19 +624,23 @@ self.addEventListener(
 
 
 
-        const title =
-            payload.title ||
+        const notificationType = String(payload.notificationType || "USD").toUpperCase();
+        const isChatNotification = notificationType === "CHAT";
+        const originalBody = String(payload.body || payload.message || "");
+        const bodySender = originalBody.split(/[:：]/, 1)[0];
+        const chatSender = String(
+            payload.senderName || payload.sender || payload.name || payload.username ||
+            (originalBody.includes(":") || originalBody.includes("：") ? bodySender : "Trader")
+        ).replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 24) || "Trader";
 
-            "Financial Dashboard";
+        const title = isChatNotification
+            ? "SHADI Chat"
+            : (payload.title || "Financial Dashboard");
 
-
-
-        const body =
-            payload.body ||
-
-            payload.message ||
-
-            "New notification";
+        // For chat, never expose either plaintext or encrypted message contents.
+        const body = isChatNotification
+            ? `${chatSender}: پیام جدید`
+            : (payload.body || payload.message || "New notification");
 
 
 
@@ -654,10 +658,9 @@ self.addEventListener(
 
 
 
-        const tag =
-            payload.tag ||
-
-            (payload.notificationType === "CHAT" ? "crypto-signal-chat-unread" : `financial-dashboard-${Date.now()}`);
+        const tag = isChatNotification
+            ? `crypto-signal-chat-${payload.messageId || payload.id || Date.now()}`
+            : (payload.tag || `financial-dashboard-${Date.now()}`);
 
 
 
@@ -721,13 +724,16 @@ self.addEventListener(
 
 
 
-        event.waitUntil(
-            acquireNotificationBurstSlot().then(allowed => {
+        const publishNotification = () =>
+            self.registration.showNotification(title, notificationOptions);
+
+        // Chat messages are never dropped by the dashboard-wide burst guard.
+        // Each message gets its own tag so rapid messages remain individually visible.
+        event.waitUntil(isChatNotification
+            ? publishNotification()
+            : acquireNotificationBurstSlot().then(allowed => {
                 if (!allowed) return;
-                return self.registration.showNotification(
-                    title,
-                    notificationOptions
-                );
+                return publishNotification();
             })
         );
 
