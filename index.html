@@ -6829,6 +6829,91 @@ h1 {
   }
 }
 </style>
+
+<style id="shadi-online-modal-viewport-fix">
+/* Keep the online-users window attached to the device viewport, not the chat panel. */
+#cscOnlineModal{
+  position:fixed!important;
+  inset:0!important;
+  z-index:2147483000!important;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom))!important;
+  overflow:hidden!important;
+  box-sizing:border-box!important;
+}
+#cscOnlineModal[hidden]{display:none!important}
+#cscOnlineModal .csc-online-dialog{
+  position:relative!important;
+  z-index:1!important;
+  width:min(760px,100%)!important;
+  max-width:760px!important;
+  max-height:calc(100dvh - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom) + 24px))!important;
+  min-height:0!important;
+  margin:auto!important;
+  overflow-y:auto!important;
+  overflow-x:hidden!important;
+  overscroll-behavior:contain!important;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-gutter:stable;
+}
+#cscOnlineModal .csc-online-header{
+  position:sticky!important;
+  top:-1px!important;
+  z-index:4!important;
+  background:linear-gradient(155deg,#17263a 0%,#17263a 62%,#152337 100%)!important;
+  padding-top:2px!important;
+}
+#cscOnlineModal #cscOnlineClose{
+  position:relative!important;
+  z-index:6!important;
+  flex:0 0 36px!important;
+  width:36px!important;
+  min-width:36px!important;
+  height:36px!important;
+  min-height:36px!important;
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  visibility:visible!important;
+  opacity:1!important;
+  pointer-events:auto!important;
+  touch-action:manipulation!important;
+}
+@media(max-width:600px){
+  #cscOnlineModal{
+    align-items:flex-start!important;
+    justify-content:center!important;
+    padding:calc(env(safe-area-inset-top) + 10px) 8px calc(env(safe-area-inset-bottom) + 10px)!important;
+  }
+  #cscOnlineModal .csc-online-dialog{
+    width:100%!important;
+    max-width:100%!important;
+    max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px)!important;
+    margin:0 auto!important;
+    padding:14px 11px!important;
+    border-radius:15px!important;
+  }
+  #cscOnlineModal .csc-online-header{
+    gap:8px!important;
+    padding-bottom:12px!important;
+  }
+  #cscOnlineModal .csc-online-head-actions{
+    flex:0 0 auto!important;
+    gap:7px!important;
+  }
+  #cscOnlineModal #cscOnlineClose{
+    flex:0 0 38px!important;
+    width:38px!important;
+    min-width:38px!important;
+    height:38px!important;
+    min-height:38px!important;
+    font-size:25px!important;
+  }
+}
+</style>
+
 </head>
 <body>
 <!--
@@ -7017,7 +7102,7 @@ h1 {
 ===================================================== -->
 <div class="signal-board">
     <div class="signal-header">
-        <button type="button" class="signal-header-title" id="cryptoSignalChatOpen" aria-label="Open global chat" title="Open global chat">Crypto Signal <span class="csc-chat-dot" aria-hidden="true"></span><span class="csc-header-online-count" id="cscHeaderOnlineCount" aria-label="users online">0</span><span class="csc-unread-badge" id="cscUnreadBadge" hidden>0</span></button>
+        <button type="button" class="signal-header-title" id="cryptoSignalChatOpen" aria-label="Open global chat" title="Open global chat">Crypto Signal <span class="csc-header-online-count" id="cscHeaderOnlineCount" aria-label="users online">0</span><span class="csc-unread-badge" id="cscUnreadBadge" hidden>0</span></button>
         <span class="signal-header-cache-actions" aria-label="GLOBAL backup controls">
             <button type="button" id="globalPulseCacheExport" class="global-pulse-cache-action" aria-label="Export all cached data" title="Download complete cache backup"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 17v3h16v-3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <button type="button" id="globalPulseCacheImport" class="global-pulse-cache-action" aria-label="Import cache backup" title="Restore backup into this browser cache"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21V9m0 0 4.5 4.5M12 9l-4.5 4.5M4 7V4h16v3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -27724,6 +27809,33 @@ async function rahLiveCommodity(item,generation){
 @media(prefers-reduced-motion:reduce){#cscChatScrollBottom{transition:none!important;}}
 </style>
 
+
+<style id="crypto-signal-online-count-only-final">
+/* The live online count is the single presence indicator; no separate dot. */
+#cryptoSignalChatOpen .csc-header-online-count{
+  display:inline!important;
+  flex:0 0 auto!important;
+  min-width:0!important;
+  width:auto!important;
+  height:auto!important;
+  margin:0 2px!important;
+  padding:0!important;
+  border:0!important;
+  border-radius:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+  color:#34d399!important;
+  font-size:inherit!important;
+  font-weight:850!important;
+  line-height:1!important;
+  font-variant-numeric:tabular-nums!important;
+}
+#cryptoSignalChatOpen:hover .csc-header-online-count{
+  background:transparent!important;
+  border:0!important;
+  color:#6ee7b7!important;
+}
+</style>
 </body>
 
 
