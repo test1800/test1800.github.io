@@ -6495,7 +6495,6 @@ h1 {
 #cscChatSend:hover{filter:brightness(1.08);box-shadow:0 4px 16px rgba(59,130,246,.3)}
 #cscChatSend:active{transform:scale(.95)}
 #cscChatEmoji{order:3;width:32px;min-width:32px;height:40px;padding:0;border:0;border-radius:9px;background:transparent;color:#9eb4cf;font-size:23px;cursor:pointer}
-#cscChatComposerHint{display:flex;justify-content:space-between;direction:rtl;padding:0 14px 7px;background:#172235;color:#7188a5;font-size:10px}
 #cscChatStatus{font-size:10px;color:#93a6bf;padding:0 12px 9px;background:#172235;line-height:1.55}
 #cscChatPanel.has-chat-name #cscChatName{display:none!important}
 #cscChatPanel.has-chat-name #cscChatInput{flex:1 1 auto;width:0}
@@ -6597,16 +6596,213 @@ h1 {
 }
 </style>
 
-<style id="csc-online-details-style">
-#cscChatPresence{appearance:none;border:1px solid rgba(148,163,184,.22);background:rgba(15,23,42,.35);border-radius:8px;padding:5px 9px;cursor:pointer;font:600 11px/1.2 inherit;color:#b9d5ee;transition:.18s}
-#cscChatPresence:hover{background:rgba(56,189,248,.12);border-color:rgba(56,189,248,.4);color:#e8f7ff}
-#cscOnlineDetails{position:absolute;z-index:10020;top:58px;right:12px;width:min(760px,calc(100% - 24px));max-height:min(65vh,520px);overflow:auto;padding:16px;border:1px solid rgba(100,160,210,.25);border-radius:16px;background:linear-gradient(145deg,rgba(13,25,43,.98),rgba(7,15,29,.985));box-shadow:0 18px 55px rgba(0,0,0,.48),inset 0 1px rgba(255,255,255,.05);color:#e6f1fb;direction:rtl;backdrop-filter:blur(18px)}
-#cscOnlineDetails[hidden]{display:none!important}.csc-online-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.csc-online-top strong{display:block;font-size:15px}.csc-online-top small{display:block;color:#8da7c0;font-size:11px;margin-top:3px}.csc-online-top button{border:0;background:rgba(255,255,255,.07);color:#dbeafe;border-radius:8px;width:30px;height:30px;font-size:21px;cursor:pointer}
-.csc-online-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:14px}.csc-online-stats>div{padding:10px 12px;border:1px solid rgba(125,170,210,.14);border-radius:11px;background:rgba(255,255,255,.035)}.csc-online-stats b{display:block;font:700 21px/1.2 system-ui;color:#f0f8ff}.csc-online-stats span{font-size:10px;color:#91a9c0}
-.csc-online-table-wrap{overflow-x:auto;border:1px solid rgba(125,170,210,.14);border-radius:10px}.csc-online-table{width:100%;border-collapse:collapse;min-width:580px;text-align:right;font-size:11px}.csc-online-table th{background:rgba(56,189,248,.09);color:#a9cce6;font-weight:600;padding:10px 9px;white-space:nowrap}.csc-online-table td{padding:10px 9px;border-top:1px solid rgba(148,163,184,.10);color:#d5e2ef;white-space:nowrap}.csc-online-table tr:first-child td{border-top:0}.csc-online-user{font-weight:700;color:#f1f7ff!important}.csc-online-pill{display:inline-flex;align-items:center;gap:5px;color:#86efac;font-size:10px}.csc-online-pill:before{content:'';width:6px;height:6px;border-radius:50%;background:#4ade80;box-shadow:0 0 8px #4ade80}.csc-online-muted{color:#7f95aa!important}.csc-online-limit{font-size:11px;line-height:1.8;color:#9eb4c9;padding:11px 2px 4px}.csc-online-foot{display:flex;align-items:center;gap:7px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(148,163,184,.12);font-size:10px;line-height:1.7;color:#8199b0}.csc-online-live-dot{width:7px;height:7px;flex:none;border-radius:50%;background:#4ade80;box-shadow:0 0 8px #4ade80}
-@media(max-width:600px){#cscOnlineDetails{top:54px;right:8px;width:calc(100% - 16px);padding:12px;max-height:62vh}.csc-online-stats{gap:6px}.csc-online-stats>div{padding:9px}.csc-online-stats b{font-size:18px}.csc-online-table{font-size:10px}}
+<style id="shadi-chat-online-users-panel">
+#cscChatPresence{appearance:none;-webkit-appearance:none;display:inline-flex!important;align-items:center;justify-content:center;gap:5px;min-height:29px;padding:4px 8px!important;border:1px solid rgba(148,163,184,.16)!important;border-radius:999px!important;background:rgba(15,27,43,.48)!important;color:#a8bdd4!important;font-family:inherit!important;font-size:11px!important;font-weight:600!important;line-height:1!important;cursor:pointer;white-space:nowrap;direction:ltr;transition:background .16s ease,border-color .16s ease,color .16s ease}
+#cscChatPresence svg{opacity:.82;flex:0 0 auto}
+#cscChatPresence:hover{background:rgba(42,62,87,.72)!important;border-color:rgba(148,163,184,.3)!important;color:#d7e5f5!important}
+#cscChatPresence:focus-visible{outline:2px solid rgba(96,165,250,.65);outline-offset:2px}
+#cscChatPresence #cscOnlineCount{font-variant-numeric:tabular-nums;font-weight:800;color:#e2edf9}
+#cscChatPresence .csc-online-label{font-size:10px;color:#8fa4bd}
+#cscOnlineModal{position:absolute;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box}
+#cscOnlineModal[hidden]{display:none!important}
+.csc-online-backdrop{position:absolute;inset:0;background:rgba(3,8,16,.68);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+.csc-online-dialog{position:relative;z-index:1;width:min(760px,100%);max-height:min(82dvh,760px);overflow:auto;border:1px solid #354963;border-radius:20px;background:linear-gradient(155deg,#17263a 0%,#101b2b 62%,#111d2e 100%);box-shadow:0 26px 90px rgba(0,0,0,.58);color:#e6eef8;padding:22px;direction:rtl;overscroll-behavior:contain}
+.csc-online-header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-bottom:18px;border-bottom:1px solid rgba(148,163,184,.15)}
+.csc-online-heading{min-width:0}.csc-online-kicker{font:800 9px/1.2 Arial,sans-serif;letter-spacing:1.6px;color:#65c8bd;margin-bottom:7px}
+.csc-online-heading h2{margin:0;font-size:20px;font-weight:800;color:#f0f6ff}.csc-online-heading p{margin:6px 0 0;font-size:11px;color:#8298b3}
+.csc-online-head-actions{display:flex;align-items:center;gap:12px}.csc-online-total{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:76px;padding:7px 12px;border:1px solid rgba(74,222,128,.2);border-radius:13px;background:rgba(34,197,94,.07)}.csc-online-total strong{font-size:20px;line-height:1.1;color:#86efac;font-variant-numeric:tabular-nums}.csc-online-total span{font-size:9px;color:#9eb8ac;margin-top:3px}
+#cscOnlineClose{width:32px;height:32px;border:1px solid rgba(148,163,184,.2);border-radius:10px;background:rgba(255,255,255,.035);color:#9fb2ca;font-size:22px;line-height:1;cursor:pointer}#cscOnlineClose:hover{background:rgba(239,68,68,.12);border-color:rgba(248,113,113,.35);color:#fecaca}
+.csc-online-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:16px 0 19px}
+.csc-online-stat{display:flex;align-items:center;gap:10px;min-width:0;padding:12px;border:1px solid rgba(112,139,171,.17);border-radius:13px;background:rgba(255,255,255,.025)}.csc-online-stat-icon{display:grid;place-items:center;flex:0 0 31px;width:31px;height:31px;border-radius:10px;background:rgba(56,189,168,.1);color:#65c8bd;font-size:17px}.csc-online-stat div{min-width:0;display:flex;flex-direction:column;gap:4px}.csc-online-stat small{font-size:10px;color:#8298b3;white-space:nowrap}.csc-online-stat strong{font-size:12px;color:#e4edf8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.csc-online-section-title{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:12px;font-weight:800;color:#cbd9e9}.csc-online-live-dot{width:6px;height:6px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.1)}
+.csc-online-table-wrap{width:100%;overflow:auto;border:1px solid rgba(112,139,171,.18);border-radius:13px;background:rgba(5,13,24,.24)}.csc-online-table{width:100%;border-collapse:separate;border-spacing:0;min-width:620px;text-align:right}.csc-online-table th{padding:11px 12px;background:rgba(120,151,185,.08);font-size:10px;font-weight:700;color:#8fa7c2;white-space:nowrap}.csc-online-table td{padding:13px 12px;border-top:1px solid rgba(112,139,171,.12);font-size:11px;color:#d4e0ed;white-space:nowrap}.csc-online-table tr:first-child td{border-top:0}.csc-online-user{display:flex;align-items:center;gap:8px;min-width:110px}.csc-online-avatar{display:grid;place-items:center;width:29px;height:29px;flex:0 0 29px;border-radius:10px;background:linear-gradient(145deg,#256b75,#284b70);color:#e7fbff;font-weight:800;font-size:11px}.csc-online-user-name{font-weight:800;color:#e5effb}.csc-online-user-sub{display:block;margin-top:2px;font-size:9px;color:#758ba6;font-weight:400}.csc-online-status{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:999px;background:rgba(34,197,94,.09);color:#86efac;font-size:10px}.csc-online-status i{width:5px;height:5px;border-radius:50%;background:#4ade80}.csc-online-muted{color:#71869f!important}.csc-online-self-row{background:rgba(45,212,191,.035)}
+.csc-online-footnote{display:flex;align-items:flex-start;gap:8px;margin-top:14px;padding:10px 12px;border:1px solid rgba(96,165,250,.13);border-radius:11px;background:rgba(59,130,246,.045);font-size:10px;line-height:1.8;color:#8fa5bf}.csc-online-footnote span:first-child{color:#72aee8;font-size:14px;line-height:1.4}
+@media(max-width:600px){#cscChatPresence{min-height:28px;padding:3px 6px!important;gap:4px;font-size:10px!important}#cscChatPresence svg{width:14px;height:14px}#cscOnlineModal{padding:10px;align-items:center}.csc-online-dialog{padding:15px 12px;border-radius:16px;max-height:88dvh}.csc-online-heading h2{font-size:17px}.csc-online-heading p{font-size:10px}.csc-online-stats{gap:6px;padding:13px 0 16px}.csc-online-stat{padding:8px 7px;gap:6px}.csc-online-stat-icon{width:25px;height:25px;flex-basis:25px;font-size:14px}.csc-online-stat small{font-size:9px}.csc-online-stat strong{font-size:10px}.csc-online-total{min-width:59px;padding:6px 8px}.csc-online-total strong{font-size:17px}.csc-online-total span{font-size:8px}.csc-online-head-actions{gap:7px}}
+@media(max-width:370px){.csc-online-dialog{padding:13px 9px}.csc-online-stats{grid-template-columns:1fr 1fr}.csc-online-stat:last-child{grid-column:1/-1}.csc-online-heading p{max-width:145px}}
+@media(prefers-reduced-motion:reduce){#cscChatPresence,.csc-online-dialog{transition:none!important}}
+</style>
+<style id="shadi-chat-refined-scrollbars">
+/* SHADI Chat: subtle, compact scrollbars that blend into the dark interface. */
+#cscChatMessages,
+#appPinLock,
+.csc-e2ee-card,
+.csc-online-dialog,
+.csc-online-table-wrap{
+  scrollbar-width:thin;
+  scrollbar-color:rgba(132,153,180,.40) transparent;
+  -webkit-overflow-scrolling:touch;
+}
+#cscChatMessages::-webkit-scrollbar,
+#appPinLock::-webkit-scrollbar,
+.csc-e2ee-card::-webkit-scrollbar,
+.csc-online-dialog::-webkit-scrollbar,
+.csc-online-table-wrap::-webkit-scrollbar{
+  width:5px;
+  height:5px;
+}
+#cscChatMessages::-webkit-scrollbar-track,
+#appPinLock::-webkit-scrollbar-track,
+.csc-e2ee-card::-webkit-scrollbar-track,
+.csc-online-dialog::-webkit-scrollbar-track,
+.csc-online-table-wrap::-webkit-scrollbar-track{
+  background:transparent;
+  border-radius:999px;
+  margin:8px 1px;
+}
+#cscChatMessages::-webkit-scrollbar-thumb,
+#appPinLock::-webkit-scrollbar-thumb,
+.csc-e2ee-card::-webkit-scrollbar-thumb,
+.csc-online-dialog::-webkit-scrollbar-thumb,
+.csc-online-table-wrap::-webkit-scrollbar-thumb{
+  min-height:34px;
+  border:1px solid transparent;
+  border-radius:999px;
+  background:rgba(132,153,180,.36);
+  background-clip:padding-box;
+}
+#cscChatMessages::-webkit-scrollbar-thumb:hover,
+#appPinLock::-webkit-scrollbar-thumb:hover,
+.csc-e2ee-card::-webkit-scrollbar-thumb:hover,
+.csc-online-dialog::-webkit-scrollbar-thumb:hover,
+.csc-online-table-wrap::-webkit-scrollbar-thumb:hover{
+  background:rgba(157,181,211,.62);
+  background-clip:padding-box;
+}
+#cscChatMessages::-webkit-scrollbar-thumb:active,
+#appPinLock::-webkit-scrollbar-thumb:active,
+.csc-e2ee-card::-webkit-scrollbar-thumb:active,
+.csc-online-dialog::-webkit-scrollbar-thumb:active,
+.csc-online-table-wrap::-webkit-scrollbar-thumb:active{
+  background:rgba(174,199,229,.76);
+  background-clip:padding-box;
+}
+@media(max-width:600px){
+  #cscChatMessages, .csc-online-dialog{scrollbar-color:rgba(132,153,180,.34) transparent}
+  #cscChatMessages::-webkit-scrollbar,
+  .csc-online-dialog::-webkit-scrollbar,
+  .csc-online-table-wrap::-webkit-scrollbar{width:3px;height:3px}
+}
+@media(hover:none){
+  #cscChatMessages::-webkit-scrollbar-thumb:hover,
+  #appPinLock::-webkit-scrollbar-thumb:hover,
+  .csc-e2ee-card::-webkit-scrollbar-thumb:hover,
+  .csc-online-dialog::-webkit-scrollbar-thumb:hover,
+  .csc-online-table-wrap::-webkit-scrollbar-thumb:hover{background:rgba(132,153,180,.36);background-clip:padding-box}
+}
+</style>
+<style id="shadi-telegram-reference-message-theme">
+/* Telegram-inspired conversation styling based on the supplied reference image. */
+#cscChatOverlay #cscChatPanel{background:#101b27!important;color:#f2f5f8!important}
+#cscChatMessages{
+  background-color:#101b27!important;
+  background-image:radial-gradient(circle at 12px 12px,rgba(132,157,180,.055) 1px,transparent 1.8px),radial-gradient(circle at 34px 34px,rgba(132,157,180,.04) 1px,transparent 1.8px),linear-gradient(145deg,#111e2b,#0d1823)!important;
+  background-size:42px 42px,54px 54px,auto!important;
+  padding:12px 13px 18px!important;gap:12px!important;
+}
+#cscChatMessages>.csc-msg{width:fit-content!important;max-width:min(88%,560px)!important;gap:0!important}
+#cscChatMessages>.csc-msg.mine{max-width:min(96%,620px)!important}
+#cscChatMessages .csc-msg-bubble{
+  display:flex!important;flex-direction:column!important;align-items:stretch!important;
+  min-width:70px!important;padding:9px 13px 7px!important;
+  border:1px solid rgba(255,255,255,.035)!important;
+  border-radius:21px 21px 21px 5px!important;
+  background:hsl(var(--sender-hue,205) 23% 20%)!important;color:#f4f6f8!important;
+  border-color:hsl(var(--sender-hue,205) 28% 31%)!important;
+  box-shadow:0 2px 5px rgba(0,0,0,.12)!important;
+  font-size:17px!important;line-height:1.55!important;
+  white-space:normal!important;overflow-wrap:anywhere!important;
+}
+#cscChatMessages>.csc-msg.mine .csc-msg-bubble{
+  border:1px solid hsl(var(--sender-hue,145) 52% 66% / .28)!important;
+  border-radius:22px 22px 5px 22px!important;
+  background:linear-gradient(115deg,hsl(var(--sender-hue,145) 55% 43%) 0%,hsl(var(--sender-hue,145) 58% 49%) 55%,hsl(var(--sender-hue,145) 54% 40%) 100%)!important;
+  color:#fff!important;box-shadow:0 3px 9px rgba(0,0,0,.18)!important;
+}
+#cscChatMessages .csc-msg-meta{
+  display:flex!important;align-items:center!important;gap:9px!important;
+  width:100%!important;min-width:0!important;margin:0 0 3px!important;padding:0 2px!important;
+  line-height:1.35!important;white-space:nowrap!important;direction:ltr!important;
+}
+#cscChatMessages>.csc-msg:not(.mine) .csc-msg-meta{justify-content:flex-start!important;flex-direction:row!important}
+#cscChatMessages>.csc-msg.mine .csc-msg-meta{justify-content:flex-end!important;flex-direction:row-reverse!important}
+#cscChatMessages .csc-msg-name{
+  display:inline-block!important;max-width:75%!important;overflow:hidden!important;text-overflow:ellipsis!important;
+  color:hsl(var(--sender-hue,205) 72% 72%)!important;font-size:14px!important;font-weight:800!important;line-height:1.35!important;
+}
+#cscChatMessages>.csc-msg.mine .csc-msg-name{color:hsl(var(--sender-hue,145) 100% 88%)!important}
+#cscChatMessages .csc-msg-text{font-size:17px!important;line-height:1.62!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;color:inherit!important}
+#cscChatMessages .csc-msg-footer{
+  display:flex!important;align-items:center!important;gap:5px!important;width:100%!important;height:auto!important;min-height:15px!important;
+  margin:5px 0 0!important;padding:0!important;opacity:.78!important;
+}
+#cscChatMessages>.csc-msg:not(.mine) .csc-msg-footer{justify-content:flex-end!important}
+#cscChatMessages>.csc-msg.mine .csc-msg-footer{justify-content:flex-end!important}
+#cscChatMessages .csc-msg-time{font-size:11px!important;line-height:1.2!important;color:#b8c5d0!important}
+#cscChatMessages>.csc-msg.mine .csc-msg-time{color:rgba(255,255,255,.86)!important}
+#cscChatMessages .csc-msg-delete{color:#d8e1e9!important}
+#cscChatMessages .csc-msg-pending .csc-msg-bubble{opacity:.78!important}
+@media(max-width:600px){
+ #cscChatMessages{padding:12px 11px 16px!important;gap:12px!important}
+ #cscChatMessages>.csc-msg{max-width:88%!important}
+ #cscChatMessages>.csc-msg.mine{max-width:96%!important}
+ #cscChatMessages .csc-msg-bubble{padding:9px 13px 7px!important;border-radius:20px 20px 20px 5px!important}
+ #cscChatMessages>.csc-msg.mine .csc-msg-bubble{border-radius:21px 21px 5px 21px!important}
+ #cscChatMessages .csc-msg-name{font-size:14px!important}
+ #cscChatMessages .csc-msg-text{font-size:17px!important;line-height:1.6!important}
+ #cscChatMessages .csc-msg-time{font-size:11px!important}
+}
+</style>
+<style id="shadi-chat-subtle-sender-names">
+/* Sender names: quiet, refined and visually aligned with timestamps. */
+#cscChatMessages .csc-msg-name,
+#cscChatMessages > .csc-msg.mine .csc-msg-name {
+  color:#aebdca!important;
+  font-size:11px!important;
+  font-weight:500!important;
+  letter-spacing:.12px!important;
+  line-height:1.25!important;
+  opacity:.82!important;
+  text-shadow:none!important;
+}
+#cscChatMessages .csc-msg-name::before,
+#cscChatMessages .csc-msg-name::after {content:none!important;display:none!important}
+@media(max-width:600px){#cscChatMessages .csc-msg-name{font-size:10.5px!important}}
+</style>
+<style id="csc-chat-inline-message-time-fix">
+/* Timestamp stays inline at the end of the message text, without a dedicated footer row. */
+#cscChatMessages .csc-msg-bubble{display:block!important}
+#cscChatMessages .csc-msg-text{display:inline!important;white-space:pre-wrap;overflow-wrap:anywhere}
+#cscChatMessages .csc-msg-footer{display:inline!important;width:auto!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;opacity:.78!important;vertical-align:baseline!important}
+#cscChatMessages .csc-msg-time{display:inline!important;margin-inline-start:7px!important;font-size:10px!important;line-height:inherit!important;white-space:nowrap!important}
+#cscChatMessages .csc-msg-select{vertical-align:middle!important}
+</style>
+<style id="csc-chat-unified-sender-time-color">
+/* Sender names use the same quiet neutral color as message timestamps. */
+#cscChatMessages .csc-msg-name,
+#cscChatMessages > .csc-msg:not(.mine) .csc-msg-name,
+#cscChatMessages > .csc-msg.mine .csc-msg-name {
+  color: #b8c5d0 !important;
+  text-shadow: none !important;
+  font-weight: 700 !important;
+}
 </style>
 
+<style id="shadi-chat-muted-outgoing-bubbles">
+/* Subtle outgoing-message treatment: muted slate-blue instead of vivid green. */
+#cscChatMessages > .csc-msg.mine .csc-msg-bubble {
+  background: linear-gradient(145deg, #2b3c50 0%, #25364a 100%) !important;
+  border: 1px solid rgba(137, 167, 199, .22) !important;
+  color: #edf3fa !important;
+  box-shadow: 0 2px 7px rgba(0, 0, 0, .17),
+              inset 0 1px 0 rgba(255, 255, 255, .025) !important;
+}
+#cscChatMessages > .csc-msg.mine .csc-msg-name {
+  color: #b8c5d0 !important;
+}
+#cscChatMessages > .csc-msg.mine .csc-msg-time {
+  color: rgba(207, 220, 235, .72) !important;
+}
+</style>
 </head>
 <body>
 <!--
@@ -6794,7 +6990,7 @@ h1 {
 ===================================================== -->
 <div class="signal-board">
     <div class="signal-header">
-        <button type="button" class="signal-header-title" id="cryptoSignalChatOpen" aria-label="Open global chat" title="Open global chat">Crypto Signal <span class="csc-chat-dot" aria-hidden="true"></span><span class="csc-unread-badge" id="cscUnreadBadge" hidden>0</span></button>
+        <button type="button" class="signal-header-title" id="cryptoSignalChatOpen" aria-label="Open global chat" title="Open global chat">Crypto Signal <span class="csc-chat-dot" aria-hidden="true"></span><span class="csc-header-online-count" id="cscHeaderOnlineCount" aria-label="users online">0</span><span class="csc-unread-badge" id="cscUnreadBadge" hidden>0</span></button>
         <span class="signal-header-cache-actions" aria-label="GLOBAL backup controls">
             <button type="button" id="globalPulseCacheExport" class="global-pulse-cache-action" aria-label="Export all cached data" title="Download complete cache backup"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 17v3h16v-3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <button type="button" id="globalPulseCacheImport" class="global-pulse-cache-action" aria-label="Import cache backup" title="Restore backup into this browser cache"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21V9m0 0 4.5 4.5M12 9l-4.5 4.5M4 7V4h16v3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -22004,7 +22200,7 @@ if (
             menu.style.left=Math.max(margin,Math.min(vw-w-margin,cr.left))+"px";menu.style.right="auto";menu.style.top="0px";menu.style.maxHeight=Math.max(120,vh-20)+"px";
             const mh=menu.offsetHeight;let top=r.bottom+6;if(top+mh>vh-margin&&r.top-mh-6>=margin)top=r.top-mh-6;else if(top+mh>vh-margin)top=Math.max(margin,vh-mh-margin);menu.style.top=top+"px";
         }
-        function close(){menu.classList.remove("is-open");picker.classList.remove("open");trigger.classList.remove("open");trigger.setAttribute("aria-expanded","false");}
+        function close(){closeOnlinePanel();menu.classList.remove("is-open");picker.classList.remove("open");trigger.classList.remove("open");trigger.setAttribute("aria-expanded","false");}
         select.addEventListener("change",()=>{
             preservedValue=String(select.value||"").toUpperCase();
             crossoverPersistSelection(selectorIndex,preservedValue);
@@ -24595,6 +24791,246 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
   #cscChatMessages .csc-msg-time { font-size: 9px !important; }
 }
 </style>
+<style id="shadi-chat-reference-layout-port">
+/* SHADI Chat: restore the original layout and message placement from the legacy UI. */
+#cscChatOverlay{z-index:2147483647}
+#cscChatPanel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,calc(100vw - 32px));height:min(680px,calc(100dvh - 32px));min-width:min(280px,calc(100vw - 16px));min-height:min(300px,calc(100dvh - 16px));max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);background:#101827;border:1px solid #334155;border-radius:16px;box-shadow:0 24px 80px #000b;display:flex;flex-direction:column;overflow:hidden;color:#e5edf8;font-family:inherit;pointer-events:auto;box-sizing:border-box}
+#cscChatHead{display:flex;align-items:center;gap:10px;padding:13px 15px;background:#172235;border-bottom:1px solid #29384d;flex:0 0 auto;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+#cscChatHead:active{cursor:grabbing}
+#cscChatHead .csc-title{font-weight:800;font-size:15px;flex:1;min-width:0}
+#cscChatPresence{font-size:11px;color:#9fb0c6;white-space:nowrap;direction:ltr}
+#cscChatMessages{flex:1;min-height:0;overflow:auto;padding:13px;display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain;direction:rtl;text-align:right}
+.csc-msg{max-width:86%;align-self:flex-start;display:flex;flex-direction:column;gap:4px}
+.csc-msg.mine{align-self:flex-end}
+.csc-msg-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:10px;color:#91a4bd}
+.csc-msg.mine .csc-msg-meta{justify-content:flex-end}
+.csc-msg-name{font-weight:800;color:#8fb9f5}
+.csc-msg-bubble{padding:9px 11px;border-radius:12px 12px 12px 3px;background:#1d2b40;border:1px solid #2b3d56;font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.csc-msg.mine .csc-msg-bubble{background:#173b39;border-color:#24615b;border-radius:12px 12px 3px 12px}
+#cscChatEmpty{margin:auto;text-align:center;color:#8395ad;font-size:13px;line-height:1.8}
+#cscChatComposer{position:relative;direction:ltr;padding:10px;display:flex;align-items:flex-end;gap:8px;border-top:1px solid #29384d;background:#172235;flex:0 0 auto}
+#cscChatName{order:1;width:112px;min-width:0;flex:0 0 112px;min-height:40px;padding:8px;border:1px solid #3a4b64;border-radius:10px;background:#0d1726;color:#f1f5f9;font:inherit;font-size:12px;outline:none;direction:rtl;text-align:right}
+#cscChatInput{order:2;direction:rtl;text-align:right;flex:1;min-width:0;resize:none;max-height:90px;min-height:40px;padding:10px;border:1px solid #3a4b64;border-radius:10px;background:#0d1726;color:#f1f5f9;font:inherit;font-size:13px;outline:none;line-height:1.45}
+#cscChatInput:focus,#cscChatName:focus{border-color:#60a5fa;box-shadow:0 0 0 2px rgba(96,165,250,.14)}
+#cscChatSend{order:4;width:44px;min-width:44px;height:40px;border:1px solid #5794f7;border-radius:10px;background:linear-gradient(145deg,#60a5fa,#3478dc);color:#fff;font-size:18px;cursor:pointer;box-shadow:0 3px 12px rgba(59,130,246,.22);transform:none;transition:filter .15s,transform .15s,box-shadow .15s}
+#cscChatSend:hover{filter:brightness(1.08);box-shadow:0 4px 16px rgba(59,130,246,.3)}
+#cscChatSend:active{transform:scale(.95)}
+#cscChatEmoji{order:3;width:32px;min-width:32px;height:40px;padding:0;border:0;border-radius:9px;background:transparent;color:#9eb4cf;font-size:23px;cursor:pointer}
+#cscChatStatus{font-size:10px;color:#93a6bf;padding:0 12px 9px;background:#172235;line-height:1.55}
+#cscChatPanel.has-chat-name #cscChatName{display:none!important}
+#cscChatPanel.has-chat-name #cscChatInput{flex:1 1 auto;width:0}
+#cscChatPanel.has-chat-name #cscChatComposer{gap:8px}
+@media(max-width:600px){
+ #cscChatPanel{width:min(520px,calc(100vw - 16px));height:min(680px,calc(100dvh - 16px));min-height:min(280px,calc(100dvh - 16px));border-radius:14px}
+ #cscChatHead{padding:15px 16px;padding-top:max(14px,env(safe-area-inset-top))}
+ #cscChatHead .csc-title{font-size:19px}
+ #cscChatPresence{font-size:13px}
+ #cscChatMessages{padding:15px;gap:13px}
+ .csc-msg-meta{font-size:13px!important}
+ .csc-msg-bubble{font-size:16px!important;line-height:1.55!important;padding:12px 14px!important}
+ #cscChatComposer{padding:12px;gap:9px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+ #cscChatName{width:94px;flex-basis:94px;font-size:14px!important;min-height:46px}
+ #cscChatInput{font-size:16px;min-height:46px;padding:12px}
+ #cscChatSend{width:48px;min-width:48px;height:46px;font-size:21px}
+ #cscChatEmoji{width:32px;min-width:32px;height:46px}
+ #cscChatStatus{font-size:12px;padding:2px 13px 10px}
+}
+@media(max-width:360px){#cscChatName{width:76px;flex-basis:76px}#cscChatComposer{gap:5px}#cscChatSend{width:42px;min-width:42px}}
+
+
+
+
+</style>
+<style id="shadi-chat-online-users-panel">
+#cscChatPresence{appearance:none;-webkit-appearance:none;display:inline-flex!important;align-items:center;justify-content:center;gap:5px;min-height:29px;padding:4px 8px!important;border:1px solid rgba(148,163,184,.16)!important;border-radius:999px!important;background:rgba(15,27,43,.48)!important;color:#a8bdd4!important;font-family:inherit!important;font-size:11px!important;font-weight:600!important;line-height:1!important;cursor:pointer;white-space:nowrap;direction:ltr;transition:background .16s ease,border-color .16s ease,color .16s ease}
+#cscChatPresence svg{opacity:.82;flex:0 0 auto}
+#cscChatPresence:hover{background:rgba(42,62,87,.72)!important;border-color:rgba(148,163,184,.3)!important;color:#d7e5f5!important}
+#cscChatPresence:focus-visible{outline:2px solid rgba(96,165,250,.65);outline-offset:2px}
+#cscChatPresence #cscOnlineCount{font-variant-numeric:tabular-nums;font-weight:800;color:#e2edf9}
+#cscChatPresence .csc-online-label{font-size:10px;color:#8fa4bd}
+#cscOnlineModal{position:absolute;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box}
+#cscOnlineModal[hidden]{display:none!important}
+.csc-online-backdrop{position:absolute;inset:0;background:rgba(3,8,16,.68);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+.csc-online-dialog{position:relative;z-index:1;width:min(760px,100%);max-height:min(82dvh,760px);overflow:auto;border:1px solid #354963;border-radius:20px;background:linear-gradient(155deg,#17263a 0%,#101b2b 62%,#111d2e 100%);box-shadow:0 26px 90px rgba(0,0,0,.58);color:#e6eef8;padding:22px;direction:rtl;overscroll-behavior:contain}
+.csc-online-header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-bottom:18px;border-bottom:1px solid rgba(148,163,184,.15)}
+.csc-online-heading{min-width:0}.csc-online-kicker{font:800 9px/1.2 Arial,sans-serif;letter-spacing:1.6px;color:#65c8bd;margin-bottom:7px}
+.csc-online-heading h2{margin:0;font-size:20px;font-weight:800;color:#f0f6ff}.csc-online-heading p{margin:6px 0 0;font-size:11px;color:#8298b3}
+.csc-online-head-actions{display:flex;align-items:center;gap:12px}.csc-online-total{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:76px;padding:7px 12px;border:1px solid rgba(74,222,128,.2);border-radius:13px;background:rgba(34,197,94,.07)}.csc-online-total strong{font-size:20px;line-height:1.1;color:#86efac;font-variant-numeric:tabular-nums}.csc-online-total span{font-size:9px;color:#9eb8ac;margin-top:3px}
+#cscOnlineClose{width:32px;height:32px;border:1px solid rgba(148,163,184,.2);border-radius:10px;background:rgba(255,255,255,.035);color:#9fb2ca;font-size:22px;line-height:1;cursor:pointer}#cscOnlineClose:hover{background:rgba(239,68,68,.12);border-color:rgba(248,113,113,.35);color:#fecaca}
+.csc-online-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:16px 0 19px}
+.csc-online-stat{display:flex;align-items:center;gap:10px;min-width:0;padding:12px;border:1px solid rgba(112,139,171,.17);border-radius:13px;background:rgba(255,255,255,.025)}.csc-online-stat-icon{display:grid;place-items:center;flex:0 0 31px;width:31px;height:31px;border-radius:10px;background:rgba(56,189,168,.1);color:#65c8bd;font-size:17px}.csc-online-stat div{min-width:0;display:flex;flex-direction:column;gap:4px}.csc-online-stat small{font-size:10px;color:#8298b3;white-space:nowrap}.csc-online-stat strong{font-size:12px;color:#e4edf8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.csc-online-section-title{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:12px;font-weight:800;color:#cbd9e9}.csc-online-live-dot{width:6px;height:6px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.1)}
+.csc-online-table-wrap{width:100%;overflow:auto;border:1px solid rgba(112,139,171,.18);border-radius:13px;background:rgba(5,13,24,.24)}.csc-online-table{width:100%;border-collapse:separate;border-spacing:0;min-width:620px;text-align:right}.csc-online-table th{padding:11px 12px;background:rgba(120,151,185,.08);font-size:10px;font-weight:700;color:#8fa7c2;white-space:nowrap}.csc-online-table td{padding:13px 12px;border-top:1px solid rgba(112,139,171,.12);font-size:11px;color:#d4e0ed;white-space:nowrap}.csc-online-table tr:first-child td{border-top:0}.csc-online-user{display:flex;align-items:center;gap:8px;min-width:110px}.csc-online-avatar{display:grid;place-items:center;width:29px;height:29px;flex:0 0 29px;border-radius:10px;background:linear-gradient(145deg,#256b75,#284b70);color:#e7fbff;font-weight:800;font-size:11px}.csc-online-user-name{font-weight:800;color:#e5effb}.csc-online-user-sub{display:block;margin-top:2px;font-size:9px;color:#758ba6;font-weight:400}.csc-online-status{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:999px;background:rgba(34,197,94,.09);color:#86efac;font-size:10px}.csc-online-status i{width:5px;height:5px;border-radius:50%;background:#4ade80}.csc-online-muted{color:#71869f!important}.csc-online-self-row{background:rgba(45,212,191,.035)}
+.csc-online-footnote{display:flex;align-items:flex-start;gap:8px;margin-top:14px;padding:10px 12px;border:1px solid rgba(96,165,250,.13);border-radius:11px;background:rgba(59,130,246,.045);font-size:10px;line-height:1.8;color:#8fa5bf}.csc-online-footnote span:first-child{color:#72aee8;font-size:14px;line-height:1.4}
+@media(max-width:600px){#cscChatPresence{min-height:28px;padding:3px 6px!important;gap:4px;font-size:10px!important}#cscChatPresence svg{width:14px;height:14px}#cscOnlineModal{padding:10px;align-items:center}.csc-online-dialog{padding:15px 12px;border-radius:16px;max-height:88dvh}.csc-online-heading h2{font-size:17px}.csc-online-heading p{font-size:10px}.csc-online-stats{gap:6px;padding:13px 0 16px}.csc-online-stat{padding:8px 7px;gap:6px}.csc-online-stat-icon{width:25px;height:25px;flex-basis:25px;font-size:14px}.csc-online-stat small{font-size:9px}.csc-online-stat strong{font-size:10px}.csc-online-total{min-width:59px;padding:6px 8px}.csc-online-total strong{font-size:17px}.csc-online-total span{font-size:8px}.csc-online-head-actions{gap:7px}}
+@media(max-width:370px){.csc-online-dialog{padding:13px 9px}.csc-online-stats{grid-template-columns:1fr 1fr}.csc-online-stat:last-child{grid-column:1/-1}.csc-online-heading p{max-width:145px}}
+@media(prefers-reduced-motion:reduce){#cscChatPresence,.csc-online-dialog{transition:none!important}}
+</style>
+<style id="shadi-chat-refined-scrollbars">
+/* SHADI Chat: subtle, compact scrollbars that blend into the dark interface. */
+#cscChatMessages,
+#appPinLock,
+.csc-e2ee-card,
+.csc-online-dialog,
+.csc-online-table-wrap{
+  scrollbar-width:thin;
+  scrollbar-color:rgba(132,153,180,.40) transparent;
+  -webkit-overflow-scrolling:touch;
+}
+#cscChatMessages::-webkit-scrollbar,
+#appPinLock::-webkit-scrollbar,
+.csc-e2ee-card::-webkit-scrollbar,
+.csc-online-dialog::-webkit-scrollbar,
+.csc-online-table-wrap::-webkit-scrollbar{
+  width:5px;
+  height:5px;
+}
+#cscChatMessages::-webkit-scrollbar-track,
+#appPinLock::-webkit-scrollbar-track,
+.csc-e2ee-card::-webkit-scrollbar-track,
+.csc-online-dialog::-webkit-scrollbar-track,
+.csc-online-table-wrap::-webkit-scrollbar-track{
+  background:transparent;
+  border-radius:999px;
+  margin:8px 1px;
+}
+#cscChatMessages::-webkit-scrollbar-thumb,
+#appPinLock::-webkit-scrollbar-thumb,
+.csc-e2ee-card::-webkit-scrollbar-thumb,
+.csc-online-dialog::-webkit-scrollbar-thumb,
+.csc-online-table-wrap::-webkit-scrollbar-thumb{
+  min-height:34px;
+  border:1px solid transparent;
+  border-radius:999px;
+  background:rgba(132,153,180,.36);
+  background-clip:padding-box;
+}
+#cscChatMessages::-webkit-scrollbar-thumb:hover,
+#appPinLock::-webkit-scrollbar-thumb:hover,
+.csc-e2ee-card::-webkit-scrollbar-thumb:hover,
+.csc-online-dialog::-webkit-scrollbar-thumb:hover,
+.csc-online-table-wrap::-webkit-scrollbar-thumb:hover{
+  background:rgba(157,181,211,.62);
+  background-clip:padding-box;
+}
+#cscChatMessages::-webkit-scrollbar-thumb:active,
+#appPinLock::-webkit-scrollbar-thumb:active,
+.csc-e2ee-card::-webkit-scrollbar-thumb:active,
+.csc-online-dialog::-webkit-scrollbar-thumb:active,
+.csc-online-table-wrap::-webkit-scrollbar-thumb:active{
+  background:rgba(174,199,229,.76);
+  background-clip:padding-box;
+}
+@media(max-width:600px){
+  #cscChatMessages, .csc-online-dialog{scrollbar-color:rgba(132,153,180,.34) transparent}
+  #cscChatMessages::-webkit-scrollbar,
+  .csc-online-dialog::-webkit-scrollbar,
+  .csc-online-table-wrap::-webkit-scrollbar{width:3px;height:3px}
+}
+@media(hover:none){
+  #cscChatMessages::-webkit-scrollbar-thumb:hover,
+  #appPinLock::-webkit-scrollbar-thumb:hover,
+  .csc-e2ee-card::-webkit-scrollbar-thumb:hover,
+  .csc-online-dialog::-webkit-scrollbar-thumb:hover,
+  .csc-online-table-wrap::-webkit-scrollbar-thumb:hover{background:rgba(132,153,180,.36);background-clip:padding-box}
+}
+</style>
+<style id="shadi-telegram-reference-message-theme">
+/* Telegram-inspired conversation styling based on the supplied reference image. */
+#cscChatOverlay #cscChatPanel{background:#101b27!important;color:#f2f5f8!important}
+#cscChatMessages{
+  background-color:#101b27!important;
+  background-image:radial-gradient(circle at 12px 12px,rgba(132,157,180,.055) 1px,transparent 1.8px),radial-gradient(circle at 34px 34px,rgba(132,157,180,.04) 1px,transparent 1.8px),linear-gradient(145deg,#111e2b,#0d1823)!important;
+  background-size:42px 42px,54px 54px,auto!important;
+  padding:12px 13px 18px!important;gap:12px!important;
+}
+#cscChatMessages>.csc-msg{width:fit-content!important;max-width:min(88%,560px)!important;gap:0!important}
+#cscChatMessages>.csc-msg.mine{max-width:min(96%,620px)!important}
+#cscChatMessages .csc-msg-bubble{
+  display:flex!important;flex-direction:column!important;align-items:stretch!important;
+  min-width:70px!important;padding:9px 13px 7px!important;
+  border:1px solid rgba(255,255,255,.035)!important;
+  border-radius:21px 21px 21px 5px!important;
+  background:hsl(var(--sender-hue,205) 23% 20%)!important;color:#f4f6f8!important;
+  border-color:hsl(var(--sender-hue,205) 28% 31%)!important;
+  box-shadow:0 2px 5px rgba(0,0,0,.12)!important;
+  font-size:17px!important;line-height:1.55!important;
+  white-space:normal!important;overflow-wrap:anywhere!important;
+}
+#cscChatMessages>.csc-msg.mine .csc-msg-bubble{
+  border:1px solid hsl(var(--sender-hue,145) 52% 66% / .28)!important;
+  border-radius:22px 22px 5px 22px!important;
+  background:linear-gradient(115deg,hsl(var(--sender-hue,145) 55% 43%) 0%,hsl(var(--sender-hue,145) 58% 49%) 55%,hsl(var(--sender-hue,145) 54% 40%) 100%)!important;
+  color:#fff!important;box-shadow:0 3px 9px rgba(0,0,0,.18)!important;
+}
+#cscChatMessages .csc-msg-meta{
+  display:flex!important;align-items:center!important;gap:9px!important;
+  width:100%!important;min-width:0!important;margin:0 0 3px!important;padding:0 2px!important;
+  line-height:1.35!important;white-space:nowrap!important;direction:ltr!important;
+}
+#cscChatMessages>.csc-msg:not(.mine) .csc-msg-meta{justify-content:flex-start!important;flex-direction:row!important}
+#cscChatMessages>.csc-msg.mine .csc-msg-meta{justify-content:flex-end!important;flex-direction:row-reverse!important}
+#cscChatMessages .csc-msg-name{
+  display:inline-block!important;max-width:75%!important;overflow:hidden!important;text-overflow:ellipsis!important;
+  color:hsl(var(--sender-hue,205) 72% 72%)!important;font-size:14px!important;font-weight:800!important;line-height:1.35!important;
+}
+#cscChatMessages>.csc-msg.mine .csc-msg-name{color:hsl(var(--sender-hue,145) 100% 88%)!important}
+#cscChatMessages .csc-msg-text{font-size:17px!important;line-height:1.62!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;color:inherit!important}
+#cscChatMessages .csc-msg-footer{
+  display:flex!important;align-items:center!important;gap:5px!important;width:100%!important;height:auto!important;min-height:15px!important;
+  margin:5px 0 0!important;padding:0!important;opacity:.78!important;
+}
+#cscChatMessages>.csc-msg:not(.mine) .csc-msg-footer{justify-content:flex-end!important}
+#cscChatMessages>.csc-msg.mine .csc-msg-footer{justify-content:flex-end!important}
+#cscChatMessages .csc-msg-time{font-size:11px!important;line-height:1.2!important;color:#b8c5d0!important}
+#cscChatMessages>.csc-msg.mine .csc-msg-time{color:rgba(255,255,255,.86)!important}
+#cscChatMessages .csc-msg-delete{color:#d8e1e9!important}
+#cscChatMessages .csc-msg-pending .csc-msg-bubble{opacity:.78!important}
+@media(max-width:600px){
+ #cscChatMessages{padding:12px 11px 16px!important;gap:12px!important}
+ #cscChatMessages>.csc-msg{max-width:88%!important}
+ #cscChatMessages>.csc-msg.mine{max-width:96%!important}
+ #cscChatMessages .csc-msg-bubble{padding:9px 13px 7px!important;border-radius:20px 20px 20px 5px!important}
+ #cscChatMessages>.csc-msg.mine .csc-msg-bubble{border-radius:21px 21px 5px 21px!important}
+ #cscChatMessages .csc-msg-name{font-size:14px!important}
+ #cscChatMessages .csc-msg-text{font-size:17px!important;line-height:1.6!important}
+ #cscChatMessages .csc-msg-time{font-size:11px!important}
+}
+</style>
+<style id="shadi-chat-subtle-sender-names">
+/* Sender names: quiet, refined and visually aligned with timestamps. */
+#cscChatMessages .csc-msg-name,
+#cscChatMessages > .csc-msg.mine .csc-msg-name {
+  color:#aebdca!important;
+  font-size:11px!important;
+  font-weight:500!important;
+  letter-spacing:.12px!important;
+  line-height:1.25!important;
+  opacity:.82!important;
+  text-shadow:none!important;
+}
+#cscChatMessages .csc-msg-name::before,
+#cscChatMessages .csc-msg-name::after {content:none!important;display:none!important}
+@media(max-width:600px){#cscChatMessages .csc-msg-name{font-size:10.5px!important}}
+</style>
+<style id="csc-chat-inline-message-time-fix">
+/* Timestamp stays inline at the end of the message text, without a dedicated footer row. */
+#cscChatMessages .csc-msg-bubble{display:block!important}
+#cscChatMessages .csc-msg-text{display:inline!important;white-space:pre-wrap;overflow-wrap:anywhere}
+#cscChatMessages .csc-msg-footer{display:inline!important;width:auto!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;opacity:.78!important;vertical-align:baseline!important}
+#cscChatMessages .csc-msg-time{display:inline!important;margin-inline-start:7px!important;font-size:10px!important;line-height:inherit!important;white-space:nowrap!important}
+#cscChatMessages .csc-msg-select{vertical-align:middle!important}
+</style>
+<style id="csc-chat-unified-sender-time-color">
+/* Sender names use the same quiet neutral color as message timestamps. */
+#cscChatMessages .csc-msg-name,
+#cscChatMessages > .csc-msg:not(.mine) .csc-msg-name,
+#cscChatMessages > .csc-msg.mine .csc-msg-name {
+  color: #b8c5d0 !important;
+  text-shadow: none !important;
+  font-weight: 700 !important;
+}
+</style>
 </head>`);
   out=out.replace('</body>',logoRefreshScript+'</body>');
   const logoRefreshActionsScript = `<script id="rahdataLogoRefreshActionsScript">(()=>{
@@ -26514,16 +26950,45 @@ async function rahLiveCommodity(item,generation){
     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="8" cy="15" r="4.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M11.2 12.1 20 3.3m-3 3 2 2m-5-0.1 2 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
    </button>
    <button id="cscChatRefresh" type="button" aria-label="Refresh chat" title="Refresh messages">↻</button>
-   <button id="cscChatPresence" type="button" aria-label="نمایش افراد آنلاین" aria-haspopup="dialog" aria-expanded="false">Connecting…</button>
+   <div id="cscChatBulkTools" hidden aria-label="ابزار حذف گروهی">
+    <button id="cscChatBulkDelete" type="button" title="حذف پیام‌های انتخاب‌شده" aria-label="حذف پیام‌های انتخاب‌شده">🗑</button>
+    <button id="cscChatBulkCancel" type="button" title="بستن حالت انتخاب" aria-label="بستن حالت انتخاب">×</button>
+   </div>
+   <button id="cscChatPresence" type="button" aria-label="نمایش کاربران آنلاین" aria-haspopup="dialog" title="کاربران آنلاین">
+    <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M16 20v-1.2c0-1.8-1.8-3.2-4-3.2s-4 1.4-4 3.2V20m8-11.2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm2 2.2a2.7 2.7 0 0 1 0 5.2m1.5 3.8v-1c0-1.2-.8-2.2-2-2.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span id="cscOnlineCount">0</span><span class="csc-online-label">آنلاین</span>
+   </button>
    <button id="cscChatClose" type="button" aria-label="Close chat">×</button>
   </header>
-  <section id="cscOnlineDetails" role="dialog" aria-label="اطلاعات افراد آنلاین" hidden>
-   <div class="csc-online-top"><div><strong>افراد آنلاین</strong><small id="cscOnlineSubtitle">در حال دریافت وضعیت اتصال…</small></div><button id="cscOnlineClose" type="button" aria-label="بستن">×</button></div>
-   <div class="csc-online-stats"><div><b id="cscOnlineTotal">0</b><span>اتصال فعال</span></div><div><b id="cscOnlineKnown">1</b><span>این دستگاه</span></div><div><b id="cscOnlineOther">0</b><span>سایر اتصال‌ها</span></div></div>
-   <div class="csc-online-table-wrap"><table class="csc-online-table"><thead><tr><th>کاربر</th><th>وضعیت</th><th>دستگاه</th><th>سیستم‌عامل</th><th>منطقه / زمان</th><th>زمان اتصال</th></tr></thead><tbody id="cscOnlineRows"></tbody></table></div>
-   <div id="cscOnlineLimit" class="csc-online-limit"></div>
-   <div class="csc-online-foot"><span class="csc-online-live-dot"></span> آمار آنلاین از سرور دریافت می‌شود؛ جزئیات دستگاه‌های دیگر در نسخه فعلی ارسال نمی‌شود.</div>
+  <div id="cscOnlineModal" hidden aria-hidden="true">
+  <div class="csc-online-backdrop" data-csc-online-dismiss></div>
+  <section class="csc-online-dialog" role="dialog" aria-modal="true" aria-labelledby="cscOnlineTitle" tabindex="-1">
+   <header class="csc-online-header">
+    <div class="csc-online-heading">
+     <div class="csc-online-kicker">LIVE PRESENCE</div>
+     <h2 id="cscOnlineTitle">کاربران آنلاین</h2>
+     <p>وضعیت اتصال کاربران در لحظه</p>
+    </div>
+    <div class="csc-online-head-actions">
+     <div class="csc-online-total"><strong id="cscOnlineModalCount">0</strong><span>نفر آنلاین</span></div>
+     <button id="cscOnlineClose" type="button" aria-label="بستن پنجره" title="بستن">×</button>
+    </div>
+   </header>
+   <div class="csc-online-stats">
+    <div class="csc-online-stat"><span class="csc-online-stat-icon">●</span><div><small>کاربران آنلاین</small><strong id="cscOnlineStatCount">0</strong></div></div>
+    <div class="csc-online-stat"><span class="csc-online-stat-icon">⌁</span><div><small>اتصال این دستگاه</small><strong id="cscOnlineStatConnection">در حال بررسی</strong></div></div>
+    <div class="csc-online-stat"><span class="csc-online-stat-icon">◷</span><div><small>آخرین به‌روزرسانی</small><strong id="cscOnlineStatUpdated">—</strong></div></div>
+   </div>
+   <div class="csc-online-section-title"><span>جزئیات اتصال</span><span class="csc-online-live-dot"></span></div>
+   <div class="csc-online-table-wrap">
+    <table class="csc-online-table" dir="rtl">
+     <thead><tr><th>کاربر</th><th>وضعیت</th><th>دستگاه</th><th>سیستم‌عامل</th><th>کشور</th><th>اتصال</th></tr></thead>
+     <tbody id="cscOnlineRows"></tbody>
+    </table>
+   </div>
+   <div class="csc-online-footnote"><span aria-hidden="true">ⓘ</span><span>اطلاعات دستگاه و کشور بر اساس داده‌های ارسالی مرورگر و موقعیت تقریبی شبکه نمایش داده می‌شود.</span></div>
   </section>
+ </div>
   
   <div id="cscChatMessages"><div id="cscChatEmpty">برای اتصال امن، کلید مشترک گروه را وارد کنید.</div></div>
   <button id="cscChatScrollBottom" type="button" aria-label="رفتن به آخرین پیام" title="رفتن به آخرین پیام" hidden>
@@ -26536,7 +27001,6 @@ async function rahLiveCommodity(item,generation){
    <textarea id="cscChatInput" maxlength="1000" rows="1" placeholder="پیام خود را بنویسید…" aria-label="Message"></textarea>
    <input id="cscChatName" maxlength="24" autocomplete="nickname" aria-label="Your display name" placeholder="نام شما">
   </div>
-  <div id="cscChatComposerHint"><span>Enter برای ارسال</span><span id="cscChatCharCount">۰ / ۱۰۰۰</span></div>
   <div id="cscChatStatus">برای ارسال پیام، اتصال امن و کلید گروه لازم است.</div>
   <div id="cscChatResizeHandle" role="separator" aria-label="تغییر اندازه پنجره" title="تغییر اندازه"></div>
  </section>
@@ -26570,9 +27034,11 @@ async function rahLiveCommodity(item,generation){
  const overlay=document.getElementById('cscChatOverlay'),openBtn=document.getElementById('cryptoSignalChatOpen');
  const panel=document.getElementById('cscChatPanel'),head=document.getElementById('cscChatHead'),resizeHandle=document.getElementById('cscChatResizeHandle');
  const closeBtn=document.getElementById('cscChatClose'),refreshBtn=document.getElementById('cscChatRefresh'),keyBtn=document.getElementById('cscChatKey'),messagesEl=document.getElementById('cscChatMessages');
+ const bulkTools=document.getElementById('cscChatBulkTools'),bulkDeleteBtn=document.getElementById('cscChatBulkDelete'),bulkCancelBtn=document.getElementById('cscChatBulkCancel');
+ let bulkSelectTimer=null,bulkSelectVisible=false;
  const nameEl=document.getElementById('cscChatName'),inputEl=document.getElementById('cscChatInput'),sendBtn=document.getElementById('cscChatSend');
  const presenceEl=document.getElementById('cscChatPresence'),statusEl=document.getElementById('cscChatStatus'),dot=openBtn?.querySelector('.csc-chat-dot'),unreadBadge=document.getElementById('cscUnreadBadge');
- const emojiBtn=document.getElementById('cscChatEmoji'),emojiPicker=document.getElementById('cscChatEmojiPicker'),charCount=document.getElementById('cscChatCharCount');
+ const emojiBtn=document.getElementById('cscChatEmoji'),emojiPicker=document.getElementById('cscChatEmojiPicker');
  if(!overlay||!openBtn||!panel||!nameEl||!inputEl||!sendBtn||!messagesEl)return;
  const chatIssue=(name,failed=true)=>componentIssue('chat-'+name,failed);
  const chatOK=(...names)=>names.forEach(name=>chatIssue(name,false));
@@ -26655,35 +27121,134 @@ async function rahLiveCommodity(item,generation){
  function saveHidden(){safeStore.set(CHAT_DELETED_KEY,JSON.stringify(hiddenIds.slice(-500)))}
  function hideMessage(id){if(!id)return;id=String(id);if(!hiddenIds.includes(id)){hiddenIds.push(id);saveHidden()}const node=Array.from(messagesEl.querySelectorAll('.csc-msg')).find(el=>el.dataset.messageId===id);if(node)node.remove();if(!messagesEl.querySelector('.csc-msg'))messagesEl.innerHTML='<div id="cscChatEmpty">پیامی برای نمایش وجود ندارد.</div>'}
  function canManageChatMessages(){return window.__rahNetworkGateIsOpen===true}
- function refreshChatDeletePermissions(){const allowed=canManageChatMessages();messagesEl.querySelectorAll('.csc-msg-delete').forEach(button=>{button.hidden=!allowed;button.disabled=!allowed})}
+ function clearBulkSelection(){
+  bulkSelectVisible=false;if(bulkSelectTimer){clearTimeout(bulkSelectTimer);bulkSelectTimer=null}
+  if(bulkTools)bulkTools.hidden=true;
+  messagesEl.querySelectorAll('.csc-msg-select').forEach(box=>{box.checked=false;box.hidden=true});
+  messagesEl.querySelectorAll('.csc-msg.is-selected').forEach(node=>node.classList.remove('is-selected'));
+ }
+ function showBulkSelection(){
+  bulkSelectTimer=null;if(!overlay.classList.contains('open')||!canManageChatMessages())return;
+  bulkSelectVisible=true;if(bulkTools)bulkTools.hidden=false;
+  messagesEl.querySelectorAll('.csc-msg-select').forEach(box=>{box.hidden=false;box.disabled=false});
+ }
+ function startBulkSelectionTimer(){
+  if(bulkSelectTimer)clearTimeout(bulkSelectTimer);
+  if(bulkSelectVisible||!canManageChatMessages())return;
+  bulkSelectTimer=setTimeout(showBulkSelection,1000);
+ }
+ function cancelBulkSelectionTimer(){
+  if(bulkSelectTimer){clearTimeout(bulkSelectTimer);bulkSelectTimer=null}
+ }
+ // Enter bulk-delete mode only when the user presses and holds a message bubble for 1 second.
+ let bulkPressTarget=null;
+ messagesEl.addEventListener('pointerdown',event=>{
+  const bubble=event.target.closest('.csc-msg:not(.csc-msg-pending) .csc-msg-bubble');
+  if(!bubble||!canManageChatMessages()||bulkSelectVisible)return;
+  bulkPressTarget=bubble;startBulkSelectionTimer();
+ });
+ ['pointerup','pointercancel','pointerleave'].forEach(type=>messagesEl.addEventListener(type,()=>{
+  if(!bulkSelectVisible)cancelBulkSelectionTimer();bulkPressTarget=null;
+ },{passive:true}));
+ messagesEl.addEventListener('pointermove',event=>{
+  if(!bulkPressTarget||bulkSelectVisible)return;
+  if(!bulkPressTarget.contains(event.target)){cancelBulkSelectionTimer();bulkPressTarget=null}
+ },{passive:true});
+ function updateMessageSelectionUI(wrap,message){
+  if(!wrap||!message||!message.id)return;
+  const footer=wrap.querySelector('.csc-msg-footer');if(!footer||footer.querySelector('.csc-msg-select'))return;
+  const box=document.createElement('input');box.type='checkbox';box.className='csc-msg-select';box.hidden=!bulkSelectVisible||!canManageChatMessages();box.disabled=!canManageChatMessages();box.setAttribute('aria-label','انتخاب پیام');
+  box.addEventListener('change',()=>wrap.classList.toggle('is-selected',box.checked));
+  footer.insertBefore(box,footer.firstChild);wrap.__cscMessage=message;
+ }
+ function deleteSelectedMessages(){
+  if(!canManageChatMessages()){setStatus('برای حذف پیام باید ابتدا با کلید ورود داشبورد وارد شوید.',false);return}
+  const selected=Array.from(messagesEl.querySelectorAll('.csc-msg.is-selected')).filter(node=>node.__cscMessage?.id);
+  if(!selected.length){setStatus('ابتدا پیام‌های موردنظر را انتخاب کنید.',connected);return}
+  if(!confirm('تعداد '+selected.length+' پیام برای همه کاربران حذف شود؟'))return;
+  if(socket&&socket.readyState===WebSocket.OPEN){
+   selected.forEach(node=>socket.send(JSON.stringify({type:'delete',id:String(node.__cscMessage.id)})));
+   setStatus('درخواست حذف '+selected.length+' پیام برای همه ارسال شد…',true);
+  }else{
+   selected.forEach(node=>hideMessage(node.__cscMessage.id));
+   setStatus('اتصال قطع است؛ پیام‌های انتخاب‌شده فقط از نمایش شما حذف شدند.',false);
+  }
+  clearBulkSelection();
+ }
+ bulkDeleteBtn?.addEventListener('click',deleteSelectedMessages);
+ bulkCancelBtn?.addEventListener('click',clearBulkSelection);
+ function refreshChatDeletePermissions(){
+  const allowed=canManageChatMessages();
+  if(!allowed)clearBulkSelection();
+  messagesEl.querySelectorAll('.csc-msg-select').forEach(box=>{box.hidden=!allowed||!bulkSelectVisible;box.disabled=!allowed});
+ }
  window.addEventListener('rahdata-authenticated',refreshChatDeletePermissions);
- function requestDelete(m){if(!canManageChatMessages()){setStatus('برای حذف پیام باید ابتدا با کلید ورود داشبورد وارد شوید؛ در حالت مشاهده امکان حذف وجود ندارد.',false);return}if(!m||!m.id)return;if(!confirm('این پیام برای همه کاربران حذف شود؟'))return;if(socket&&socket.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'delete',id:String(m.id)}));setStatus('درخواست حذف پیام برای همه ارسال شد…',true)}else{hideMessage(m.id);setStatus('اتصال قطع است؛ پیام فقط از نمایش شما حذف شد.',false)}}
+ refreshChatDeletePermissions();
  function removePendingMessage(requestId){if(!requestId)return;const node=Array.from(messagesEl.querySelectorAll('.csc-msg-pending')).find(el=>el.dataset.clientMessageId===String(requestId));if(node)node.remove()}
- function renderPendingMessage(item){if(!item||!item.clientMessageId||Array.from(messagesEl.querySelectorAll('.csc-msg-pending')).some(el=>el.dataset.clientMessageId===item.clientMessageId))return;const empty=document.getElementById('cscChatEmpty');if(empty)empty.remove();const wrap=document.createElement('div');wrap.className='csc-msg mine csc-msg-pending';wrap.dataset.clientMessageId=item.clientMessageId;wrap.style.opacity='.72';const meta=document.createElement('div');meta.className='csc-msg-meta';const who=document.createElement('span');who.className='csc-msg-name';who.textContent=item.name||'Trader';const when=document.createElement('span');when.textContent=timeLabel(item.createdAt||Date.now());const state=document.createElement('span');state.textContent='Sending…';state.style.fontSize='10px';state.style.opacity='.8';meta.append(who,when,state);const bubble=document.createElement('div');bubble.className='csc-msg-bubble';bubble.textContent=String(item.preview||(item.keyValid===false?'پیام صف با این کلید قابل رمزگشایی نیست.':'پیام رمزنگاری‌شده در صف ارسال')).slice(0,1000);wrap.append(meta,bubble);messagesEl.appendChild(wrap);while(messagesEl.children.length>120)messagesEl.removeChild(messagesEl.firstChild);messagesEl.scrollTop=messagesEl.scrollHeight}
- async function renderMessage(m){if(!m||!m.id||seen.has(String(m.id)))return;seen.add(String(m.id));if(m.clientMessageId)removePendingMessage(m.clientMessageId);if(hiddenIds.includes(String(m.id)))return;let displayText='',problem='';try{displayText=await e2eeDecrypt(m.text)}catch(err){problem=String(m.text||'').startsWith(E2EE_PREFIX)?'decrypt':'legacy';displayText=String(m.text||'').startsWith(E2EE_PREFIX)?'رمزگشایی ناموفق؛ کلید گروه یکسان نیست یا پیام آسیب دیده است.':'پیام قدیمیِ بدون رمزنگاری است و برای امنیت نمایش داده نمی‌شود.'}const messageTime=Number(m.ts)||Date.now();if(m.clientId!==clientId&&messageTime>lastRead){if(!overlay.classList.contains('open')){unreadCount++;showUnread()}notifyChatUnread(m)}const empty=document.getElementById('cscChatEmpty');if(empty)empty.remove();const wrap=document.createElement('div');wrap.className='csc-msg'+(m.clientId===clientId?' mine':'');if(problem)wrap.dataset.chatIssue=problem;wrap.dataset.messageId=String(m.id);const meta=document.createElement('div');meta.className='csc-msg-meta';const who=document.createElement('span');who.className='csc-msg-name';who.textContent=m.name||'Trader';meta.append(who);const bubble=document.createElement('div');bubble.className='csc-msg-bubble';bubble.textContent=String(displayText||'').slice(0,1000);const footer=document.createElement('div');footer.className='csc-msg-footer';const when=document.createElement('span');when.className='csc-msg-time';when.textContent=timeLabel(m.ts||Date.now());const del=document.createElement('button');del.type='button';del.className='csc-msg-delete';del.textContent='×';del.title='حذف پیام';del.setAttribute('aria-label','حذف پیام');del.hidden=!canManageChatMessages()||!!problem;del.disabled=del.hidden;del.addEventListener('click',()=>requestDelete(m));footer.append(when,del);bubble.appendChild(footer);wrap.append(meta,bubble);messagesEl.appendChild(wrap);while(messagesEl.children.length>120)messagesEl.removeChild(messagesEl.firstChild);messagesEl.scrollTop=messagesEl.scrollHeight}
- let ownConnectedAt=0,ownDeviceInfo=null,onlineDetailsTimer=null;
- const onlineDetails=document.getElementById('cscOnlineDetails'),onlineRows=document.getElementById('cscOnlineRows'),onlineTotal=document.getElementById('cscOnlineTotal'),onlineKnown=document.getElementById('cscOnlineKnown'),onlineOther=document.getElementById('cscOnlineOther'),onlineSubtitle=document.getElementById('cscOnlineSubtitle'),onlineLimit=document.getElementById('cscOnlineLimit');
- function detectOwnDevice(){const ua=navigator.userAgent||'',platform=navigator.userAgentData?.platform||navigator.platform||'';let os='نامشخص',device='Desktop',browser='مرورگر نامشخص';if(/Android/i.test(ua)){os='Android';device=/Mobile/i.test(ua)?'Mobile':'Tablet'}else if(/iPhone|iPad|iPod/i.test(ua)){os=/iPad/i.test(ua)?'iPad':'iPhone';device='Mobile'}else if(/Windows/i.test(ua)||/Win/i.test(platform))os='Windows';else if(/Mac OS|Macintosh/i.test(ua)||/Mac/i.test(platform))os='macOS';else if(/Linux/i.test(ua)||/Linux/i.test(platform))os='Linux';if(/Edg\//i.test(ua))browser='Microsoft Edge';else if(/OPR\//i.test(ua))browser='Opera';else if(/Firefox\//i.test(ua))browser='Firefox';else if(/Chrome\//i.test(ua)&&!/Edg\//i.test(ua))browser='Chrome';else if(/Safari\//i.test(ua)&&!/Chrome\//i.test(ua))browser='Safari';let region='منطقه زمانی نامشخص';try{region=Intl.DateTimeFormat().resolvedOptions().timeZone||region}catch(_){}return {device,os,browser,region,language:(navigator.language||'نامشخص'),screen:(screen.width||0)+' × '+(screen.height||0),network:navigator.onLine?'Online':'Offline',connection:navigator.connection?.effectiveType||navigator.mozConnection?.type||navigator.webkitConnection?.type||'نامشخص'} }
- function safeText(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
- function renderOnlineDetails(){if(!onlineRows)return;ownDeviceInfo=ownDeviceInfo||detectOwnDevice();const count=Math.max(0,onlineCount||0),other=Math.max(0,count-(count>0?1:0));if(onlineTotal)onlineTotal.textContent=String(count);if(onlineKnown)onlineKnown.textContent=count>0?'1':'0';if(onlineOther)onlineOther.textContent=String(other);if(onlineSubtitle)onlineSubtitle.textContent=count+' اتصال فعال · به‌روزرسانی لحظه‌ای شمارنده';const nick=(nameEl.value.trim()||'Trader').slice(0,24),connectedTime=ownConnectedAt?timeLabel(ownConnectedAt):'زمان اتصال نامشخص';let rows='';if(count>0){rows+='<tr><td class="csc-online-user">'+safeText(nick)+' <span class="csc-online-muted">(این دستگاه)</span></td><td><span class="csc-online-pill">آنلاین</span></td><td>'+safeText(ownDeviceInfo.device)+'</td><td>'+safeText(ownDeviceInfo.os)+'</td><td>'+safeText(ownDeviceInfo.region)+'</td><td dir="ltr">'+safeText(connectedTime)+'</td></tr>'}if(other>0){rows+='<tr><td class="csc-online-user">کاربر/اتصال دیگر</td><td><span class="csc-online-pill">آنلاین</span></td><td class="csc-online-muted" colspan="4">اطلاعات این اتصال از Worker دریافت نمی‌شود</td></tr>'}if(!count)rows='<tr><td colspan="6" class="csc-online-muted">در حال حاضر اتصال فعالی گزارش نشده است.</td></tr>';onlineRows.innerHTML=rows;if(onlineLimit)onlineLimit.innerHTML='<b>اطلاعات تکمیلی این دستگاه:</b> '+safeText(ownDeviceInfo.browser)+' · زبان '+safeText(ownDeviceInfo.language)+' · نمایشگر '+safeText(ownDeviceInfo.screen)+' · شبکه '+safeText(ownDeviceInfo.connection)+' · وضعیت اینترنت '+safeText(ownDeviceInfo.network)+'.<br><span class="csc-online-muted">منطقه زمانی فقط از تنظیمات دستگاه خوانده شده و کشور یا موقعیت جغرافیایی را اثبات نمی‌کند. آدرس IP و کشور کاربران دیگر در دسترس صفحه نیست.</span>'}
- function toggleOnlineDetails(force){if(!onlineDetails||!presenceEl)return;const opening=typeof force==='boolean'?force:onlineDetails.hidden;onlineDetails.hidden=!opening;presenceEl.setAttribute('aria-expanded',String(opening));if(opening){renderOnlineDetails();if(onlineDetailsTimer)clearInterval(onlineDetailsTimer);onlineDetailsTimer=setInterval(renderOnlineDetails,15000)}else if(onlineDetailsTimer){clearInterval(onlineDetailsTimer);onlineDetailsTimer=null}}
- function updatePresence(n){onlineCount=Math.max(0,Number(n)||0);if(presenceEl)presenceEl.textContent=onlineCount+' online';if(onlineDetails&&!onlineDetails.hidden)renderOnlineDetails()}
+ function renderPendingMessage(item){
+  if(!item||!item.clientMessageId||Array.from(messagesEl.querySelectorAll('.csc-msg-pending')).some(el=>el.dataset.clientMessageId===item.clientMessageId))return;
+  const empty=document.getElementById('cscChatEmpty');if(empty)empty.remove();
+  const wrap=document.createElement('div');wrap.className='csc-msg mine csc-msg-pending';wrap.dataset.clientMessageId=item.clientMessageId;wrap.style.opacity='.72';
+  const bubble=document.createElement('div');bubble.className='csc-msg-bubble';
+  const body=document.createElement('div');body.className='csc-msg-text';body.textContent=String(item.preview||(item.keyValid===false?'پیام صف با این کلید قابل رمزگشایی نیست.':'پیام رمزنگاری‌شده در صف ارسال')).slice(0,1000);
+  const footer=document.createElement('div');footer.className='csc-msg-footer';
+  const when=document.createElement('span');when.className='csc-msg-time';when.textContent=timeLabel(item.createdAt||Date.now());
+  const state=document.createElement('span');state.className='csc-msg-send-state';state.textContent='Sending…';
+  footer.append(when,state);bubble.append(body,footer);wrap.append(bubble);messagesEl.appendChild(wrap);
+  while(messagesEl.children.length>120)messagesEl.removeChild(messagesEl.firstChild);messagesEl.scrollTop=messagesEl.scrollHeight;
+ }
+ async function renderMessage(m){
+  if(!m||!m.id||seen.has(String(m.id)))return;
+  seen.add(String(m.id));if(m.clientMessageId)removePendingMessage(m.clientMessageId);if(hiddenIds.includes(String(m.id)))return;
+  let displayText='',problem='';
+  try{displayText=await e2eeDecrypt(m.text)}catch(err){problem=String(m.text||'').startsWith(E2EE_PREFIX)?'decrypt':'legacy';displayText=String(m.text||'').startsWith(E2EE_PREFIX)?'رمزگشایی ناموفق؛ کلید گروه یکسان نیست یا پیام آسیب دیده است.':'پیام قدیمیِ بدون رمزنگاری است و برای امنیت نمایش داده نمی‌شود.'}
+  const messageTime=Number(m.ts)||Date.now();
+  if(m.clientId!==clientId&&messageTime>lastRead){if(!overlay.classList.contains('open')){unreadCount++;showUnread()}notifyChatUnread(m)}
+  const empty=document.getElementById('cscChatEmpty');if(empty)empty.remove();
+  const wrap=document.createElement('div');wrap.className='csc-msg'+(m.clientId===clientId?' mine':'');
+  if(problem)wrap.dataset.chatIssue=problem;wrap.dataset.messageId=String(m.id);
+  const bubble=document.createElement('div');bubble.className='csc-msg-bubble';
+  const isMine=m.clientId===clientId;
+  if(!isMine){
+   const meta=document.createElement('div');meta.className='csc-msg-meta';
+   const who=document.createElement('span');who.className='csc-msg-name';who.textContent=m.name||'Trader';meta.append(who);bubble.append(meta);
+  }
+  const body=document.createElement('div');body.className='csc-msg-text';body.textContent=String(displayText||'').slice(0,1000);
+  const footer=document.createElement('div');footer.className='csc-msg-footer';
+  const when=document.createElement('span');when.className='csc-msg-time';when.textContent=timeLabel(m.ts||Date.now());footer.append(when);
+  bubble.append(body,footer);wrap.append(bubble);updateMessageSelectionUI(wrap,m);messagesEl.appendChild(wrap);
+  while(messagesEl.children.length>120)messagesEl.removeChild(messagesEl.firstChild);messagesEl.scrollTop=messagesEl.scrollHeight;
+ }
+ let ownConnectedAt=0,ownDeviceInfo=null,onlineUsers=[],presenceUpdatedAt=0;
+ const onlineModal=document.getElementById('cscOnlineModal'),onlineCloseBtn=document.getElementById('cscOnlineClose'),onlineRows=document.getElementById('cscOnlineRows');
+
+ function detectOwnDevice(){const ua=String(navigator.userAgent||''),platform=String(navigator.userAgentData?.platform||navigator.platform||'');let device='Desktop';if(/iPad|Tablet|PlayBook|Silk/i.test(ua)||(/Android/i.test(ua)&&!/Mobile/i.test(ua)))device='Tablet';else if(/Mobi|iPhone|iPod|Android.*Mobile|Windows Phone/i.test(ua)||navigator.userAgentData?.mobile)device='Mobile';let os='نامشخص';if(/Windows NT/i.test(ua)||/Win/i.test(platform))os='Windows';else if(/Android/i.test(ua))os='Android';else if(/iPhone|iPad|iPod/i.test(ua)||/iPhone|iPad/i.test(platform))os='iOS';else if(/Mac OS X|MacIntel|MacPPC/i.test(ua+' '+platform))os='macOS';else if(/CrOS/i.test(ua))os='ChromeOS';else if(/Linux/i.test(ua+' '+platform))os='Linux';let browser='مرورگر نامشخص';if(/Edg\//i.test(ua))browser='Microsoft Edge';else if(/SamsungBrowser/i.test(ua))browser='Samsung Internet';else if(/OPR\//i.test(ua))browser='Opera';else if(/Firefox\//i.test(ua))browser='Firefox';else if(/Chrome\//i.test(ua)&&!/Chromium/i.test(ua))browser='Google Chrome';else if(/Safari\//i.test(ua)&&!/Chrome|Chromium|Edg\//i.test(ua))browser='Safari';else if(/; wv\)/i.test(ua))browser='Android WebView';return {device,os,browser}}
+ function formatLocalClock(ts){if(!ts)return '—';try{return new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(ts))}catch(_){return new Date(ts).toLocaleTimeString().slice(0,5)}}
+ function formatOnlineDuration(ts){if(!ts)return '—';const mins=Math.max(0,Math.floor((Date.now()-ts)/60000));if(mins<1)return 'کمتر از ۱ دقیقه';if(mins<60)return mins+' دقیقه';const hours=Math.floor(mins/60),rest=mins%60;return hours+' ساعت'+(rest?' و '+rest+' دقیقه':'')}
+ function addOnlineCell(row,text,className){const cell=document.createElement('td');cell.textContent=text;if(className)cell.className=className;row.appendChild(cell);return cell}
+ function addOnlineUserCell(row,name,subtitle,initial){const cell=document.createElement('td'),wrap=document.createElement('div'),avatar=document.createElement('span'),labels=document.createElement('span'),title=document.createElement('span'),sub=document.createElement('small');wrap.className='csc-online-user';avatar.className='csc-online-avatar';avatar.textContent=initial||'؟';labels.style.display='block';title.className='csc-online-user-name';title.textContent=name;sub.className='csc-online-user-sub';sub.textContent=subtitle||'';labels.append(title,sub);wrap.append(avatar,labels);cell.appendChild(wrap);row.appendChild(cell)}
+ function addOnlineStatusCell(row,label,online){const cell=document.createElement('td'),badge=document.createElement('span'),dot=document.createElement('i');badge.className='csc-online-status';dot.setAttribute('aria-hidden','true');badge.append(dot,document.createTextNode(label));if(!online){badge.style.background='rgba(148,163,184,.09)';badge.style.color='#a0aec0';dot.style.background='#94a3b8'}cell.appendChild(badge);row.appendChild(cell)}
+ function addOnlineDeviceCell(row,device,browser){const cell=document.createElement('td'),main=document.createElement('span'),sub=document.createElement('small');main.textContent=device;sub.textContent=browser||'مرورگر نامشخص';sub.style.display='block';sub.style.marginTop='3px';sub.style.fontSize='9px';sub.style.color='#7e93ad';cell.append(main,sub);row.appendChild(cell)}
+ function renderOnlinePanel(){if(!onlineModal||!onlineRows)return;const total=Math.max(0,onlineCount),selfOnline=!!(socket&&socket.readyState===WebSocket.OPEN&&connected),currentTime=Date.now();const setText=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=String(value)};setText('cscOnlineModalCount',total);setText('cscOnlineStatCount',total);setText('cscOnlineStatConnection',selfOnline?'متصل و پایدار':'قطع / در حال اتصال');setText('cscOnlineStatUpdated',formatLocalClock(presenceUpdatedAt||currentTime));onlineRows.textContent='';const users=Array.isArray(onlineUsers)?onlineUsers:[];if(!users.length){const row=document.createElement('tr');const cell=addOnlineCell(row,'فهرست کاربران از Worker دریافت نشده است','csc-online-muted');cell.colSpan=6;onlineRows.appendChild(row)}users.forEach(user=>{const isSelf=String(user.clientId||'')===clientId,row=document.createElement('tr');if(isSelf)row.className='csc-online-self-row';const name=String(user.name||'Trader');addOnlineUserCell(row,name,isSelf?'این دستگاه':'کاربر متصل',name.slice(0,1));addOnlineStatusCell(row,'آنلاین',true);addOnlineDeviceCell(row,String(user.device||'نامشخص'),String(user.browser||''));addOnlineCell(row,String(user.os||'نامشخص'));addOnlineCell(row,String(user.country||user.region||'نامشخص'));const connectedAt=Number(user.connectedAt)||0;const connectionCell=addOnlineCell(row,connectedAt?formatLocalClock(connectedAt)+' · '+formatOnlineDuration(connectedAt):'—');if(user.network){const networkSub=document.createElement('small');networkSub.textContent=String(user.network);networkSub.style.display='block';networkSub.style.marginTop='3px';networkSub.style.fontSize='9px';networkSub.style.color='#7e93ad';connectionCell.appendChild(networkSub)}onlineRows.appendChild(row)});setText('cscOnlineStatUpdated',formatLocalClock(presenceUpdatedAt||currentTime))}
+ function openOnlinePanel(){if(!onlineModal)return;renderOnlinePanel();onlineModal.hidden=false;onlineModal.setAttribute('aria-hidden','false');requestAnimationFrame(()=>onlineModal.querySelector('.csc-online-dialog')?.focus())}
+ function closeOnlinePanel(){if(!onlineModal)return;onlineModal.hidden=true;onlineModal.setAttribute('aria-hidden','true');presenceEl?.focus()}
+ function updatePresence(payload){const data=payload&&typeof payload==='object'?payload:null;onlineCount=Math.max(0,Number(data?data.online:payload)||0);if(data&&Array.isArray(data.users))onlineUsers=data.users;presenceUpdatedAt=Date.now();const countEl=document.getElementById('cscOnlineCount'),headerCountEl=document.getElementById('cscHeaderOnlineCount');if(countEl)countEl.textContent=String(onlineCount);if(headerCountEl)headerCountEl.textContent=String(onlineCount);if(presenceEl)presenceEl.setAttribute('aria-label',onlineCount+' کاربر آنلاین؛ نمایش جزئیات');if(openBtn){openBtn.setAttribute('aria-label','Open global chat; '+onlineCount+' users online');openBtn.setAttribute('title','SHADI Chat · '+onlineCount+' users online')}if(onlineModal&&!onlineModal.hidden)renderOnlinePanel()}
  function clearAckTimer(){if(ackTimer){clearTimeout(ackTimer);ackTimer=null}}
  function settleBatchIfDone(){if(!inFlightBatch)return;const stillPending=inFlightBatch.some(id=>outbox.some(x=>x.clientMessageId===id));if(!stillPending){clearAckTimer();inFlightBatch=null;pumpOutbox()}}
  async function handleAck(items){if(!Array.isArray(items))return;const byId=new Map(outbox.map(x=>[x.clientMessageId,x])),acknowledged=new Set();for(const ack of items){const requestId=String(ack?.clientMessageId||''),item=byId.get(requestId);if(!item)continue;acknowledged.add(requestId);removePendingMessage(requestId);await renderMessage({id:ack.id,clientId,clientMessageId:requestId,name:item.name,text:item.text,ts:Number(ack.ts)||item.createdAt})}if(acknowledged.size){chatOK('send');outbox=outbox.filter(x=>!acknowledged.has(x.clientMessageId));await persistOutbox()}settleBatchIfDone();updateQueueStatus()}
  async function handleMessageError(d){chatIssue('send');const requestId=String(d.clientMessageId||'');if(d.retryable){setStatus(String(d.message||'خطای موقت سرور؛ ارسال مجدداً تلاش می‌شود.'),connected);return}if(requestId){outbox=outbox.filter(x=>x.clientMessageId!==requestId);await persistOutbox();removePendingMessage(requestId)}setStatus(String(d.message||'یک پیام توسط سرور پذیرفته نشد.'),connected);settleBatchIfDone()}
  function pumpOutbox(){if(!connectionReady||!socket||socket.readyState!==WebSocket.OPEN||inFlightBatch||!outbox.length)return;if(outbox.some(x=>x.keyValid===false)){setStatus('یک یا چند پیام صف با کلید فعلی رمزگشایی نمی‌شوند؛ کلید گروه را بررسی کنید.',false);return}const batch=outbox.slice(0,MAX_BATCH);const payload={type:'messages',messages:batch.map(x=>({clientMessageId:x.clientMessageId,name:x.name,text:x.text}))};try{socket.send(JSON.stringify(payload));inFlightBatch=batch.map(x=>x.clientMessageId);clearAckTimer();ackTimer=setTimeout(()=>{if(!inFlightBatch)return;chatIssue('ack');inFlightBatch=null;ackTimer=null;connectionReady=false;setStatus('تأیید سرور دیر رسید؛ ارسال امن دوباره تلاش می‌شود…',false);try{socket.close(4000,'ack timeout')}catch(_){scheduleReconnect()}},ACK_TIMEOUT_MS);setStatus('در حال ارسال '+outbox.length+' پیام رمز‌شده…',true)}catch(_){chatIssue('send');inFlightBatch=null;setStatus('ارسال موقتاً ناموفق بود؛ پیام‌های رمز‌شده در صف محفوظ‌اند.',false);try{socket.close()}catch(_){scheduleReconnect()}}}
- function connect(){if(!chatCryptoKey){setStatus('برای اتصال، ابتدا کلید رمزنگاری گروه را فعال کنید.',false);return}if(socket&&[WebSocket.OPEN,WebSocket.CONNECTING].includes(socket.readyState))return;if(!/^wss:\/\//.test(CHAT_WS_URL)||CHAT_WS_URL.includes('YOUR-CHAT-WORKER')){chatIssue('link');setStatus('سرور پیام‌رسان هنوز پیکربندی نشده است.',false);if(presenceEl)presenceEl.textContent='Offline';return}const nick=(nameEl.value.trim()||'Trader').slice(0,24);safeStore.set('csc_chat_name',nick);let ws;try{ws=new WebSocket(CHAT_WS_URL+'?name='+encodeURIComponent(nick)+'&client='+encodeURIComponent(clientId))}catch(_){chatIssue('link');scheduleReconnect();return}socket=ws;setTimeout(()=>{if(socket===ws&&!connectionReady&&!chatLeaving)chatIssue('sync')},20000);connectionReady=false;
-  ws.onopen=()=>{if(socket!==ws)return;ownConnectedAt=Date.now();ownDeviceInfo=detectOwnDevice();retryDelay=1200;setStatus('اتصال برقرار شد؛ در حال همگام‌سازی پیام‌های رمز‌شده…',true);if(onlineDetails&&!onlineDetails.hidden)renderOnlineDetails()};
+ function connect(){if(!chatCryptoKey){setStatus('برای اتصال، ابتدا کلید رمزنگاری گروه را فعال کنید.',false);return}if(socket&&[WebSocket.OPEN,WebSocket.CONNECTING].includes(socket.readyState))return;if(!/^wss:\/\//.test(CHAT_WS_URL)||CHAT_WS_URL.includes('YOUR-CHAT-WORKER')){chatIssue('link');setStatus('سرور پیام‌رسان هنوز پیکربندی نشده است.',false);updatePresence(0);return}const nick=(nameEl.value.trim()||'Trader').slice(0,24);safeStore.set('csc_chat_name',nick);ownDeviceInfo=detectOwnDevice();const net=navigator.connection||navigator.mozConnection||navigator.webkitConnection;const networkLabel='WSS · '+String(net?.type||net?.effectiveType||'شبکه نامشخص');let ws;try{const presenceQuery=new URLSearchParams({name:nick,client:clientId,device:ownDeviceInfo.device,os:ownDeviceInfo.os,browser:ownDeviceInfo.browser,network:networkLabel});ws=new WebSocket(CHAT_WS_URL+'?'+presenceQuery.toString())}catch(_){chatIssue('link');scheduleReconnect();return}socket=ws;setTimeout(()=>{if(socket===ws&&!connectionReady&&!chatLeaving)chatIssue('sync')},20000);connectionReady=false;
+  ws.onopen=()=>{if(socket!==ws)return;ownConnectedAt=Date.now();ownDeviceInfo=detectOwnDevice();retryDelay=1200;setStatus('اتصال برقرار شد؛ در حال همگام‌سازی پیام‌های رمز‌شده…',true);if(onlineModal&&!onlineModal.hidden)renderOnlinePanel()};
   ws.onmessage=async e=>{if(socket!==ws)return;let d;try{d=JSON.parse(e.data)}catch(_){chatIssue('data');return}
    if(!d||typeof d.type!=='string'||(d.type==='init'&&d.messages!=null&&!Array.isArray(d.messages))||(d.type==='message'&&!d.message?.id)||(d.type==='ack'&&!Array.isArray(d.messages))){chatIssue('data');return}
-   if(d.type==='init'){chatOK('link','sync','server','data');if(refreshBtn)refreshBtn.classList.remove('is-refreshing');messagesEl.innerHTML='';seen.clear();unreadCount=0;suppressChatNotifications=true;try{for(const m of (d.messages||[]))await renderMessage(m)}finally{suppressChatNotifications=false}await restoreEncryptedOutbox();showUnread();updatePresence(d.online);if(!messagesEl.children.length)messagesEl.innerHTML='<div id="cscChatEmpty">هنوز پیامی ارسال نشده است. اولین پیام را شما بنویسید.</div>';connectionReady=true;updateQueueStatus();pumpOutbox()}else if(d.type==='ack')await handleAck(d.messages);else if(d.type==='messageError')await handleMessageError(d);else if(d.type==='message'){const m=d.message;if(m&&m.clientId===clientId&&m.clientMessageId){const id=String(m.clientMessageId),wasPending=outbox.some(x=>x.clientMessageId===id);if(wasPending){chatOK('send');outbox=outbox.filter(x=>x.clientMessageId!==id);await persistOutbox();removePendingMessage(id);settleBatchIfDone()}}await renderMessage(m)}else if(d.type==='deleted'||d.type==='messageDeleted'){chatOK('delete');hideMessage(d.id||d.messageId);setStatus('پیام برای همه کاربران حذف شد.',connected)}else if(d.type==='deleteError'||d.type==='error'){chatIssue(d.type==='deleteError'?'delete':'server');setStatus(String(d.message||'درخواست حذف توسط سرور پذیرفته نشد.'),connected)}else if(d.type==='presence')updatePresence(d.online);else if(d.type==='notice')setStatus(String(d.message||'پیام‌رسان اطلاعیه‌ای ارسال کرد.'),connected)};
+   if(d.type==='init'){chatOK('link','sync','server','data');if(refreshBtn)refreshBtn.classList.remove('is-refreshing');messagesEl.innerHTML='';seen.clear();unreadCount=0;suppressChatNotifications=true;try{for(const m of (d.messages||[]))await renderMessage(m)}finally{suppressChatNotifications=false}await restoreEncryptedOutbox();showUnread();updatePresence(d);if(!messagesEl.children.length)messagesEl.innerHTML='<div id="cscChatEmpty">هنوز پیامی ارسال نشده است. اولین پیام را شما بنویسید.</div>';connectionReady=true;updateQueueStatus();pumpOutbox()}else if(d.type==='ack')await handleAck(d.messages);else if(d.type==='messageError')await handleMessageError(d);else if(d.type==='message'){const m=d.message;if(m&&m.clientId===clientId&&m.clientMessageId){const id=String(m.clientMessageId),wasPending=outbox.some(x=>x.clientMessageId===id);if(wasPending){chatOK('send');outbox=outbox.filter(x=>x.clientMessageId!==id);await persistOutbox();removePendingMessage(id);settleBatchIfDone()}}await renderMessage(m)}else if(d.type==='deleted'||d.type==='messageDeleted'){chatOK('delete');hideMessage(d.id||d.messageId);setStatus('پیام برای همه کاربران حذف شد.',connected)}else if(d.type==='deleteError'||d.type==='error'){chatIssue(d.type==='deleteError'?'delete':'server');setStatus(String(d.message||'درخواست حذف توسط سرور پذیرفته نشد.'),connected)}else if(d.type==='presence')updatePresence(d);else if(d.type==='notice')setStatus(String(d.message||'پیام‌رسان اطلاعیه‌ای ارسال کرد.'),connected)};
   ws.onerror=()=>{if(socket===ws){if(!chatLeaving)chatIssue('link');if(refreshBtn)refreshBtn.classList.remove('is-refreshing');setStatus('خطا در اتصال پیام‌رسان؛ پیام‌های رمز‌شده در صف محفوظ‌اند.',false)}};
-  ws.onclose=()=>{if(socket!==ws)return;if(!chatLeaving)chatIssue('link');chatOK('sync');socket=null;connectionReady=false;if(refreshBtn)refreshBtn.classList.remove('is-refreshing');clearAckTimer();inFlightBatch=null;setStatus('ارتباط قطع شد؛ پیام‌های رمز‌شده در صف محفوظ‌اند و اتصال مجدد انجام می‌شود…',false);if(presenceEl)presenceEl.textContent='Reconnecting…';scheduleReconnect()}}
+  ws.onclose=()=>{if(socket!==ws)return;if(!chatLeaving)chatIssue('link');chatOK('sync');socket=null;connectionReady=false;if(refreshBtn)refreshBtn.classList.remove('is-refreshing');clearAckTimer();inFlightBatch=null;setStatus('ارتباط قطع شد؛ پیام‌های رمز‌شده در صف محفوظ‌اند و اتصال مجدد انجام می‌شود…',false);updatePresence(0);if(presenceEl)presenceEl.setAttribute('aria-label','در حال اتصال مجدد به پیام‌رسان');scheduleReconnect()}}
  function scheduleReconnect(){if(retryTimer)return;retryTimer=setTimeout(()=>{retryTimer=null;retryDelay=Math.min(30000,Math.round(retryDelay*1.6));connect()},retryDelay)}
- async function send(){const text=inputEl.value.trim();if(!text)return;if(!await ensureEncryptionReady(true))return;const name=(nameEl.value.trim()||'Trader').slice(0,24);if(outbox.length>=MAX_OUTBOX){chatIssue('queue');setStatus('صف ارسال پر است؛ پس از ارسال پیام‌های قبلی دوباره تلاش کنید.',connected);return}try{const item={clientMessageId:makeMessageId(),name,text:await e2eeEncrypt(text.slice(0,1000)),preview:text.slice(0,1000),createdAt:Date.now(),keyValid:true};chatOK('crypto');outbox.push(item);if(!await persistOutbox()){outbox.pop();checkQueue();setStatus('ذخیره پیام رمز‌شده در دستگاه ناموفق بود؛ متن از کادر پاک نشد.',connected);return}safeStore.set('csc_chat_name',name);renderPendingMessage(item);inputEl.value='';inputEl.style.height='40px';updateCharCount();inputEl.focus();updateQueueStatus();connect();pumpOutbox()}catch(err){chatIssue('crypto');setStatus('رمزنگاری پیام ناموفق بود: '+String(err.message||err),false)}}
+ async function send(){const text=inputEl.value.trim();if(!text)return;if(!await ensureEncryptionReady(true))return;const name=(nameEl.value.trim()||'Trader').slice(0,24);if(outbox.length>=MAX_OUTBOX){chatIssue('queue');setStatus('صف ارسال پر است؛ پس از ارسال پیام‌های قبلی دوباره تلاش کنید.',connected);return}try{const item={clientMessageId:makeMessageId(),name,text:await e2eeEncrypt(text.slice(0,1000)),preview:text.slice(0,1000),createdAt:Date.now(),keyValid:true};chatOK('crypto');outbox.push(item);if(!await persistOutbox()){outbox.pop();checkQueue();setStatus('ذخیره پیام رمز‌شده در دستگاه ناموفق بود؛ متن از کادر پاک نشد.',connected);return}safeStore.set('csc_chat_name',name);renderPendingMessage(item);inputEl.value='';inputEl.style.height='40px';inputEl.focus();updateQueueStatus();connect();pumpOutbox()}catch(err){chatIssue('crypto');setStatus('رمزنگاری پیام ناموفق بود: '+String(err.message||err),false)}}
  async function open(){requestChatNotificationPermission();overlay.classList.add('open');overlay.setAttribute('aria-hidden','false');setNativeChatOpen(true);markRead();if(!await ensureEncryptionReady(true))return;connect();setTimeout(()=>inputEl.focus(),80)}
- function close(){toggleOnlineDetails(false);overlay.classList.remove('open');overlay.setAttribute('aria-hidden','true');setNativeChatOpen(false);if(openBtn&&typeof openBtn.focus==='function')openBtn.focus()}
+ function close(){closeOnlinePanel();overlay.classList.remove('open');overlay.setAttribute('aria-hidden','true');setNativeChatOpen(false);if(openBtn&&typeof openBtn.focus==='function')openBtn.focus()}
  function refreshChat(){if(refreshBtn)refreshBtn.classList.add('is-refreshing');setStatus('در حال دریافت دوباره پیام‌های رمزنگاری‌شده…',false);if(retryTimer){clearTimeout(retryTimer);retryTimer=null}clearAckTimer();inFlightBatch=null;connectionReady=false;const old=socket;socket=null;if(old){try{old.close(4001,'manual chat refresh')}catch(_){}}setTimeout(()=>{if(chatCryptoKey)connect();else if(refreshBtn)refreshBtn.classList.remove('is-refreshing')},180)}
  // Keep the original draggable and resizable floating chat panel.
  const PANEL_GEOMETRY_KEY='shadi_chat_panel_geometry_v1';const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
@@ -26697,16 +27262,15 @@ async function rahLiveCommodity(item,generation){
  document.addEventListener('pointermove',movePanelPointer);document.addEventListener('pointerup',endPanelPointer);document.addEventListener('pointercancel',endPanelPointer);
  window.addEventListener('resize',()=>{if(panel&&overlay.classList.contains('open')){const r=panel.getBoundingClientRect();applyGeometry({left:r.left,top:r.top,w:r.width,h:r.height});saveGeometry()}});restoreGeometry();
  openBtn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();open()});closeBtn?.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();close()});
- presenceEl?.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();toggleOnlineDetails()});document.getElementById('cscOnlineClose')?.addEventListener('click',()=>toggleOnlineDetails(false));document.addEventListener('click',e=>{if(onlineDetails&&!onlineDetails.hidden&&!onlineDetails.contains(e.target)&&e.target!==presenceEl)toggleOnlineDetails(false)});refreshBtn?.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();refreshChat()});
- sendBtn.addEventListener('click',send);inputEl.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();e.stopPropagation();send()}},true);inputEl.addEventListener('input',()=>{inputEl.style.height='40px';inputEl.style.height=Math.min(90,inputEl.scrollHeight)+'px';updateCharCount()});
- function updateCharCount(){if(charCount)charCount.textContent=String(inputEl.value.length).replace(/[0-9]/g,d=>'۰۱۲۳۴۵۶۷۸۹'[Number(d)])+' / ۱۰۰۰'}updateCharCount();
+ presenceEl?.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();openOnlinePanel()});onlineCloseBtn?.addEventListener('click',closeOnlinePanel);onlineModal?.querySelector('[data-csc-online-dismiss]')?.addEventListener('click',closeOnlinePanel);refreshBtn?.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();refreshChat()});
+ sendBtn.addEventListener('click',send);inputEl.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();e.stopPropagation();send()}},true);inputEl.addEventListener('input',()=>{inputEl.style.height='40px';inputEl.style.height=Math.min(90,inputEl.scrollHeight)+'px'});
  const emojiChoices=[...new Set((`😀 😃 😄 😁 😆 😅 😂 🤣 🥲 ☺️ 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😝 😜 🤪 🤨 🧐 🤓 😎 🥸 🤩 🥳 🙂‍↕️ 🙂‍↔️ 😏 😒 😞 😔 😟 😕 🙁 ☹️ 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🫣 🤭 🫢 🫡 🤫 🫠 🤥 😶 😶‍🌫️ 😐 😑 😬 🫨 🫥 😮 😯 😲 🥱 😴 🤤 😪 😵 😵‍💫 🫤 🥴 🤢 🤮 🤧 😷 🤒 🤕 🤑 🤠 😈 👿 👹 👺 💀 ☠️ 👻 👽 👾 🤖 🎃 😺 😸 😹 😻 😼 😽 🙀 😿 😾 🫶 🤲 👐 🙌 👏 🙏 🤝 👍 👎 👊 ✊ 🤛 🤜 🤞 ✌️ 🤟 🤘 👌 🤌 🤏 🫰 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 🤙 💪 🦾 🖕 ✍️ 💅 🦶 🦵 👂 🦻 👃 🧠 🫀 🫁 🦷 🦴 👀 👁️ 👅 👄 💋 🩷 ❤️ 🧡 💛 💚 💙 🩵 💜 🤎 🖤 🩶 🤍 💔 ❤️‍🔥 ❤️‍🩹 💕 💞 💓 💗 💖 💘 💝 💟 ❣️ 💌 💋 💍 💎 🔥 ✨ ⭐ 🌟 💫 ⚡ ☄️ 💥 💦 💨 🕳️ 💬 🗨️ 🗯️ 💭 💤 🌈 ☀️ 🌤️ ⛅ 🌥️ ☁️ 🌦️ 🌧️ ⛈️ 🌩️ 🌨️ ❄️ ☃️ ⛄ 🌬️ 💧 💧 🌊 🌙 🌛 🌜 🌚 🌝 🌞 🪐 🌍 🌎 🌏 🌕 🌖 🌗 🌘 🌑 🌒 🌓 🌔 🌠 🎇 🎆 🧨 🎉 🎊 🎈 🎀 🎁 🪄 🎗️ 🏆 🥇 🥈 🥉 🏅 🎖️ 🎯 🎮 🕹️ 🎲 🧩 🧸 🪅 🎭 🎨 🖌️ 🎤 🎧 🎼 🎵 🎶 🎹 🥁 🎷 🎺 🎸 🪕 🎻 📣 📢 🔔 🔕 📯 🪇 🪈 🪉 ⚽ 🏀 🏈 ⚾ 🥎 🎾 🏐 🏉 🥏 🎱 🏓 🏸 🏒 🏑 🥍 🏏 🪃 🥊 🥋 🛹 🛼 ⛸️ 🎿 🏂 🏋️ 🤼 🤸 ⛹️ 🤺 🏌️ 🏇 🧘 🏄 🏊 🤽 🚣 🧗 🚴 🚵 🏆 🏁 🚩 🏴 🏳️ 🏳️‍🌈 🏳️‍⚧️ 🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍈 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🫒 🥑 🍆 🥔 🥕 🌽 🌶️ 🫑 🥒 🥬 🥦 🧄 🧅 🍄 🥜 🌰 🍞 🥐 🥖 🫓 🥨 🥯 🥞 🧇 🧀 🍖 🍗 🥩 🥓 🍔 🍟 🍕 🌭 🥪 🌮 🌯 🫔 🥙 🧆 🥚 🍳 🥘 🍲 🫕 🥣 🥗 🍿 🧈 🧂 🥫 🍱 🍘 🍙 🍚 🍛 🍜 🍝 🍠 🍢 🍣 🍤 🍥 🥮 🍡 🥟 🥠 🥡 🦀 🦞 🦐 🦑 🦪 🍦 🍧 🍨 🍩 🍪 🎂 🍰 🧁 🥧 🍫 🍬 🍭 🍮 🍯 🍼 🥛 ☕ 🫖 🍵 🍶 🍺 🍻 🥂 🍷 🥃 🍸 🍹 🧉 🧊 🥤 🧋 🧃 🧂 🌹 🌷 🌸 💐 🌺 🌻 🌼 🪷 🪻 🌱 🪴 🌲 🌳 🌴 🌵 🌾 🌿 ☘️ 🍀 🍁 🍂 🍃 🪹 🪺 🍄 🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐻‍❄️ 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🙈 🙉 🙊 🐒 🦍 🦧 🐔 🐧 🐦 🐤 🐣 🐥 🦆 🦅 🦉 🦇 🐺 🐗 🐴 🦄 🫎 🫏 🐝 🪱 🦋 🐌 🐞 🐜 🪰 🪲 🪳 🦟 🦗 🕷️ 🦂 🐢 🐍 🦎 🐙 🦑 🦀 🦞 🦐 🐠 🐟 🐡 🦈 🐬 🐳 🐋 🦭 🐊 🐅 🐆 🦓 🦍 🐘 🦣 🦏 🦛 🐪 🐫 🦒 🦘 🦬 🐃 🐂 🐄 🐎 🐖 🐏 🐑 🦙 🐐 🦌 🐕 🦮 🐕‍🦺 🐩 🐈 🐈‍⬛ 🪽 🪶 🐓 🦃 🦤 🦚 🦜 🪽 🐇 🦝 🦨 🦡 🦫 🦦 🦥 🐁 🐀 🐿️ 🦔 🐉 🐲 🌵 🌴 🌳 🌲 🌍 🌎 🌏 🌐 🗺️ 🧭 🏔️ ⛰️ 🌋 🗻 🏕️ 🏖️ 🏜️ 🏝️ 🏞️ 🏟️ 🏛️ 🏗️ 🧱 🪨 🪵 🛖 🏘️ 🏚️ 🏠 🏡 🏢 🏣 🏤 🏥 🏦 🏨 🏩 🏪 🏫 🏬 🏭 🏯 🏰 💒 🗼 🗽 ⛪ 🕌 🛕 🕍 ⛩️ 🕋 ⛲ ⛺ 🌁 🌃 🏙️ 🌄 🌅 🌆 🌇 🌉 ♨️ 🎠 🛝 🎡 🎢 💈 🎪 🚂 🚃 🚄 🚅 🚆 🚇 🚈 🚉 🚊 🚝 🚞 🚋 🚌 🚍 🚎 🚐 🚑 🚒 🚓 🚔 🚕 🚖 🚗 🚘 🚙 🛻 🚚 🚛 🚜 🏎️ 🏍️ 🛵 🦽 🦼 🛺 🚲 🛴 🛹 🛼 🚏 🛣️ 🛤️ 🛢️ ⛽ 🛞 🚨 🚥 🚦 🛑 🚧 ⚓ 🛟 ⛵ 🚤 🛳️ ⛴️ 🚢 ✈️ 🛩️ 🛫 🛬 🪂 💺 🚁 🚟 🚠 🚡 🛰️ 🚀 🛸 💰 🪙 💴 💵 💶 💷 💸 💳 🧾 💹 📈 📉 📊 🪙 🏦 🏧 💱 💲 🛒 🎓 📚 📖 📝 ✏️ 🖊️ 🖋️ 🖌️ 🖍️ 📌 📍 📎 🖇️ 📐 📏 🧮 📅 📆 🗓️ 📇 📋 📁 📂 🗂️ 🗃️ 🗄️ 📦 📫 📪 📬 📭 📮 ✉️ 📧 💌 📩 📤 📥 📦 🏷️ 🔖 🔗 🧷 🧵 🪡 🧶 🪢 🔒 🔓 🔑 🗝️ 🔐 🔏 🛡️ ⚔️ 🗡️ 🔨 🪓 ⛏️ ⚒️ 🛠️ 🧰 🪛 🔧 🔩 ⚙️ 🗜️ ⚖️ 🦯 🔗 ⛓️ 🪝 🧲 🪜 🧪 🧫 🧬 🔬 🔭 📡 💉 🩸 💊 🩹 🩺 🩻 🩼 🚪 🛏️ 🛋️ 🪑 🚽 🚿 🛁 🪠 🧴 🧷 🧹 🧺 🧻 🪣 🧼 🫧 🪥 🧽 🪒 🧯 🛒 🚬 ⚰️ 🪦 ⚱️ 🗿 🪧 🪬 🧿 🪪 🏳️‍🌈 🏳️‍⚧️ 💯 🔥 ✨ ⭐ 🌟 💫 💥 💢 💨 💦 💧 💤 💬 🗨️ 🗯️ 💭 🕳️ 👁️‍🗨️ 🌀 🌐 ♻️ 🔰 💠 🔱 🛑 ⛔ 🚫 ❌ ⭕ 💢 ♨️ 🚷 🚯 🚳 🚱 🔞 📵 🚭 ❗ ❕ ❓ ❔ ‼️ ⁉️ 💯 🔅 🔆 〽️ ⚠️ 🚸 🔱 ⚜️ 🔰 ♻️ ✅ ☑️ ✔️ ❎ ✖️ ➕ ➖ ➗ ✳️ ✴️ ❇️ ©️ ®️ ™️ 🔤 🔡 🔠 🔣 🔢 #️⃣ *️⃣ 0️⃣ 1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟 🔀 🔁 🔂 🔄 🔃 ⏩ ⏪ ⏫ ⏬ ▶️ ⏸️ ⏹️ ⏺️ ⏭️ ⏮️ 🔼 🔽 ⏏️ 🎦 🔅 🔆 📶 🛜 📳 📴 ♀️ ♂️ ⚧️ ❤️‍🔥 ❤️‍🩹 🫶 🫂 🧑‍🤝‍🧑 👭 👬 👫 💏 💑 👪 🗣️ 👤 👥 🫂 👣 🧑 👨 👩 🧒 👶 🧓 👴 👵 🧔 👱 👮 🕵️ 💂 🥷 👷 🤴 👸 👳 👲 🧕 🤵 👰 🤰 🫃 🫄 🤱 👼 🎅 🤶 🧑‍🎄 🦸 🦹 🧙 🧚 🧛 🧜 🧝 🧞 🧟 💆 💇 🚶 🧍 🧎 🏃 💃 🕺 🕴️ 👯 🧖 🧗 🧘 🛀 🛌 🧑‍⚕️ 🧑‍🎓 🧑‍🏫 🧑‍⚖️ 🧑‍🌾 🧑‍🍳 🧑‍🔧 🧑‍🏭 🧑‍💼 🧑‍🔬 🧑‍💻 🧑‍🎤 🧑‍🎨 🧑‍✈️ 🧑‍🚀 🧑‍🚒 🧑‍🚀 🧑‍🚒 🧑‍🚀 🧑‍🚒`).trim().split(/\s+/g))];
  if(emojiPicker)emojiPicker.innerHTML=emojiChoices.map((e,i)=>'<button type="button" data-emoji-index="'+i+'" aria-label="شکلک '+e+'">'+e+'</button>').join('');
  emojiBtn?.addEventListener('click',()=>{if(!emojiPicker)return;const opening=emojiPicker.hidden;emojiPicker.hidden=!opening;emojiBtn.setAttribute('aria-expanded',String(opening))});
  emojiPicker?.addEventListener('click',e=>{const btn=e.target.closest('button[data-emoji-index]');if(!btn)return;const emoji=emojiChoices[Number(btn.dataset.emojiIndex)];if(!emoji)return;const start=inputEl.selectionStart??inputEl.value.length,end=inputEl.selectionEnd??start;inputEl.value=inputEl.value.slice(0,start)+emoji+inputEl.value.slice(end);inputEl.focus();const pos=start+emoji.length;inputEl.setSelectionRange(pos,pos);inputEl.dispatchEvent(new Event('input',{bubbles:true}));emojiPicker.hidden=true;emojiBtn?.setAttribute('aria-expanded','false')});
  document.addEventListener('click',e=>{if(emojiPicker&&!emojiPicker.hidden&&!emojiPicker.contains(e.target)&&e.target!==emojiBtn){emojiPicker.hidden=true;emojiBtn?.setAttribute('aria-expanded','false')}});
  nameEl.addEventListener('change',()=>{nameEl.value=nameEl.value.trim().slice(0,24);safeStore.set('csc_chat_name',nameEl.value);syncChatNameField();if(socket){const old=socket;socket=null;connectionReady=false;clearAckTimer();inFlightBatch=null;try{old.close(1000,'nickname changed')}catch(_){}if(chatCryptoKey)connect()}});
- document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(e2eeModal&&!e2eeModal.hidden){e2eeHide();return}if(onlineDetails&&!onlineDetails.hidden){toggleOnlineDetails(false);return}if(overlay.classList.contains('open'))close()}});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(e2eeModal&&!e2eeModal.hidden){e2eeHide();return}if(onlineModal&&!onlineModal.hidden){closeOnlinePanel();return}if(overlay.classList.contains('open'))close()}});
  // Once the dashboard's local PIN gate opens, background chat may connect for unread alerts.
  async function backgroundConnect(){if(!window.__rahNetworkGateIsOpen)return;if(await ensureEncryptionReady(false))connect()}
  window.addEventListener('rahdata-authenticated',backgroundConnect);if(window.__rahNetworkGateIsOpen)backgroundConnect();
@@ -28143,7 +28707,6 @@ async function rahLiveCommodity(item,generation){
 #cscChatEmojiPicker[hidden]{display:none!important}
 #cscChatEmojiPicker button{min-width:0;height:34px;padding:0;border:0;border-radius:8px;background:transparent;color:inherit;font-size:22px;cursor:pointer}
 #cscChatEmojiPicker button:hover,#cscChatEmojiPicker button:focus-visible{background:#263c59;outline:1px solid #70b8ff}
-#cscChatComposerHint{display:flex;justify-content:space-between;direction:rtl;padding:0 14px 7px;background:#172235;color:#7188a5;font-size:10px}
 #cscChatStatus{font-size:10px;color:#93a6bf;padding:0 12px 9px;background:#172235;line-height:1.55}
 .csc-msg-delete{margin-inline-start:3px;width:22px;height:20px;padding:0;border:1px solid #45566c;border-radius:5px;background:#263447;color:#e5edf8;font-size:11px;line-height:18px;opacity:.65;cursor:pointer}.csc-msg-delete:hover{opacity:1;background:#7f1d1d;border-color:#ef4444}
 /* Copyright 2015 The Vazirmatn Project Authors (https://github.com/rastikerdar/vazirmatn)
@@ -28266,7 +28829,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 #cscE2eeSetup #cscE2eeCancel{background:transparent;color:#c2d2e6}
 #cscE2eeError:not(:empty){margin-top:10px;color:#ffa7ab;font-size:13px}
 #cscE2eeError[data-ok]:not(:empty){color:#77e4c7}
-@media(max-width:600px){#cscChatPanel{width:min(520px,calc(100vw - 16px));height:min(680px,calc(100dvh - 16px));min-height:min(280px,calc(100dvh - 16px));border-radius:14px}#cscChatHead{padding:13px 12px;padding-top:max(12px,env(safe-area-inset-top));gap:7px}#cscChatHead .csc-title{font-size:16px}#cscChatPresence{font-size:11px}#cscChatMessages{padding:12px;gap:12px}.csc-msg-meta{font-size:12px!important}.csc-msg-bubble{font-size:15px!important;line-height:1.55!important;padding:11px 12px!important}#cscChatComposer{padding:10px 8px;gap:6px;padding-bottom:max(10px,env(safe-area-inset-bottom))}#cscChatName{width:76px;flex-basis:76px;font-size:12px!important;min-height:44px}#cscChatInput{font-size:16px;min-height:44px;padding:10px}#cscChatSend{width:42px;min-width:42px;height:44px;font-size:20px}#cscChatEmoji{width:30px;min-width:30px;height:44px}#cscChatComposerHint{padding-left:10px;padding-right:10px}#cscChatStatus{font-size:11px;padding:2px 10px 8px}}
+@media(max-width:600px){#cscChatPanel{width:min(520px,calc(100vw - 16px));height:min(680px,calc(100dvh - 16px));min-height:min(280px,calc(100dvh - 16px));border-radius:14px}#cscChatHead{padding:13px 12px;padding-top:max(12px,env(safe-area-inset-top));gap:7px}#cscChatHead .csc-title{font-size:16px}#cscChatPresence{font-size:11px}#cscChatMessages{padding:12px;gap:12px}.csc-msg-meta{font-size:12px!important}.csc-msg-bubble{font-size:15px!important;line-height:1.55!important;padding:11px 12px!important}#cscChatComposer{padding:10px 8px;gap:6px;padding-bottom:max(10px,env(safe-area-inset-bottom))}#cscChatName{width:76px;flex-basis:76px;font-size:12px!important;min-height:44px}#cscChatInput{font-size:16px;min-height:44px;padding:10px}#cscChatSend{width:42px;min-width:42px;height:44px;font-size:20px}#cscChatEmoji{width:30px;min-width:30px;height:44px}#cscChatStatus{font-size:11px;padding:2px 10px 8px}}
 @media(max-width:360px){#cscChatName{width:64px;flex-basis:64px}#cscChatEmoji{width:27px;min-width:27px}#cscChatComposer{gap:4px}#cscChatSend{width:39px;min-width:39px}}
 
 
@@ -28368,5 +28931,157 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 #cscChatScrollBottom[hidden]{display:none!important}
 @media(max-width:600px){#cscChatScrollBottom{right:11px!important;width:28px!important;min-width:28px!important;height:28px!important;opacity:.72!important}}
 @media(prefers-reduced-motion:reduce){#cscChatScrollBottom{transition:none!important}}
+</style>
+
+<style id="shadi-chat-delete-and-timestamp-final-fix">
+/* Reference SHADI Chat bulk-delete controls. */
+#cscChatBulkTools{display:flex!important;align-items:center!important;gap:6px!important;flex:0 0 auto!important}
+#cscChatBulkTools[hidden]{display:none!important}
+#cscChatBulkTools button{width:32px!important;height:32px!important;min-width:32px!important;padding:0!important;border:1px solid rgba(148,170,198,.28)!important;border-radius:9px!important;background:#26364b!important;color:#e8f1fb!important;font-size:17px!important;cursor:pointer!important}
+#cscChatBulkTools #cscChatBulkDelete{background:rgba(255,255,255,.025)!important;border-color:rgba(148,163,184,.16)!important;color:#8297b2!important;opacity:.78!important}
+#cscChatBulkTools #cscChatBulkDelete:hover,#cscChatBulkTools #cscChatBulkDelete:focus-visible{background:rgba(255,255,255,.025)!important;border-color:#58718f!important;color:#c4d8f1!important;opacity:1!important;outline:none!important}
+#cscChatMessages .csc-msg-select{width:17px!important;height:17px!important;min-width:17px!important;flex:0 0 17px!important;accent-color:#3390ec!important;cursor:pointer!important;margin:0 5px 0 0!important;vertical-align:middle!important}
+#cscChatMessages .csc-msg-select[hidden]{display:none!important}
+#cscChatMessages .csc-msg.is-selected .csc-msg-bubble{outline:2px solid #58a6f6!important;outline-offset:2px!important}
+#cscChatMessages .csc-msg-delete{display:none!important}
+@media(max-width:600px){#cscChatBulkTools{gap:4px!important}#cscChatBulkTools button{width:30px!important;height:30px!important;min-width:30px!important}}
+
+/* Match SHADI Chat's reference timestamp: immediately after the message text,
+   on the same flowing line, rather than in a separate footer row. */
+#cscChatMessages .csc-msg-bubble{display:block!important;white-space:normal!important}
+#cscChatMessages .csc-msg-text{display:inline!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important}
+#cscChatMessages .csc-msg-footer{display:inline!important;width:auto!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;opacity:.78!important;vertical-align:baseline!important;white-space:nowrap!important}
+#cscChatMessages .csc-msg-time{display:inline!important;margin-inline-start:7px!important;font-size:10px!important;line-height:inherit!important;white-space:nowrap!important;vertical-align:baseline!important}
+#cscChatMessages .csc-msg-send-state{display:inline!important;margin-inline-start:5px!important;font-size:9px!important;opacity:.72!important;white-space:nowrap!important}
+@media(max-width:600px){#cscChatMessages .csc-msg-time{font-size:10px!important}}
+</style>
+
+<style id="shadi-chat-minimum-vertical-spacing-r04">
+/* Minimize vertical spacing throughout the SHADI Chat window. */
+#cscChatPanel{gap:0!important}
+#cscChatHead{
+  min-height:34px!important;height:34px!important;
+  padding:3px 7px!important;gap:4px!important;
+}
+#cscChatMessages{
+  padding:4px 8px 5px!important;
+  gap:3px!important;row-gap:3px!important;
+}
+#cscChatMessages>.csc-msg{
+  gap:0!important;margin-block:0!important;
+}
+#cscChatMessages>.csc-msg .csc-msg-meta{
+  margin:0 0 1px!important;padding:0 1px!important;
+  line-height:1.05!important;gap:5px!important;
+}
+#cscChatMessages .csc-msg-name{
+  line-height:1.05!important;
+}
+#cscChatMessages .csc-msg-bubble{
+  padding:5px 9px!important;
+  line-height:1.35!important;
+}
+#cscChatMessages .csc-msg-text{
+  line-height:1.35!important;
+}
+#cscChatMessages .csc-msg-footer{
+  margin:0!important;padding:0!important;min-height:0!important;
+}
+#cscChatMessages .csc-msg-time{line-height:1.1!important}
+#cscChatComposer{
+  padding:5px 6px!important;gap:4px!important;
+}
+#cscChatName{
+  min-height:34px!important;height:34px!important;
+  padding:5px 7px!important;
+}
+#cscChatInput{
+  min-height:34px!important;height:34px!important;
+  padding:6px 8px!important;line-height:1.25!important;
+  max-height:72px!important;
+}
+#cscChatEmoji{height:34px!important;min-height:34px!important}
+#cscChatSend{
+  height:30px!important;min-height:30px!important;
+  margin:0 1px 1px 0!important;
+}
+#cscChatStatus{
+  margin:0!important;padding:1px 8px 3px!important;
+  line-height:1.2!important;font-size:9px!important;
+}
+@media(max-width:600px){
+  #cscChatHead{min-height:34px!important;height:34px!important;padding:3px 6px!important;gap:4px!important}
+  #cscChatMessages{padding:3px 6px 4px!important;gap:3px!important;row-gap:3px!important}
+  #cscChatMessages .csc-msg-bubble{padding:5px 8px!important;line-height:1.32!important}
+  #cscChatMessages .csc-msg-text{line-height:1.32!important}
+  #cscChatComposer{padding:4px 5px!important;gap:3px!important;padding-bottom:max(4px,env(safe-area-inset-bottom))!important}
+  #cscChatName{min-height:33px!important;height:33px!important;padding:4px 6px!important}
+  #cscChatInput{min-height:33px!important;height:33px!important;padding:5px 7px!important}
+  #cscChatEmoji{height:33px!important;min-height:33px!important}
+  #cscChatSend{height:29px!important;min-height:29px!important}
+  #cscChatStatus{padding:1px 7px 2px!important;font-size:9px!important}
+}
+</style>
+
+
+<style id="crypto-signal-title-online-count-refinement">
+/* Enlarge the main-page Crypto Signal title without increasing its header row. */
+#cryptoSignalChatOpen.signal-header-title{
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:flex-start!important;
+  gap:6px!important;
+  height:12px!important;
+  min-height:12px!important;
+  max-height:12px!important;
+  line-height:12px!important;
+  font-size:clamp(12px,1.05vw,14px)!important;
+  font-weight:850!important;
+  letter-spacing:.12px!important;
+  color:#e7f1ff!important;
+  text-shadow:0 0 9px rgba(96,165,250,.16);
+  vertical-align:middle!important;
+}
+#cryptoSignalChatOpen .csc-chat-dot{
+  flex:0 0 8px!important;
+  width:8px!important;
+  height:8px!important;
+  min-width:8px!important;
+  margin:0 1px!important;
+  box-shadow:0 0 0 2px rgba(100,116,139,.14),0 0 7px rgba(34,197,94,.12);
+}
+#cryptoSignalChatOpen .csc-chat-dot.online{
+  background:#34d399!important;
+  box-shadow:0 0 0 2px rgba(52,211,153,.16),0 0 10px rgba(52,211,153,.48)!important;
+}
+#cryptoSignalChatOpen .csc-header-online-count{
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  flex:0 0 auto!important;
+  min-width:15px!important;
+  height:14px!important;
+  padding:0 4px!important;
+  border:1px solid rgba(52,211,153,.24)!important;
+  border-radius:999px!important;
+  background:linear-gradient(135deg,rgba(16,185,129,.16),rgba(16,185,129,.07))!important;
+  color:#86efac!important;
+  font:800 9px/1 Inter,"Segoe UI",Arial,sans-serif!important;
+  font-variant-numeric:tabular-nums!important;
+  letter-spacing:0!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05)!important;
+}
+#cryptoSignalChatOpen .csc-unread-badge{flex:0 0 auto!important;}
+@media(max-width:899px){
+  #cryptoSignalChatOpen.signal-header-title{
+    font-size:12px!important;
+    gap:5px!important;
+  }
+  #cryptoSignalChatOpen .csc-header-online-count{min-width:14px!important;padding:0 3px!important;font-size:8.5px!important;}
+}
+@media(prefers-reduced-motion:no-preference){
+  #cryptoSignalChatOpen .csc-header-online-count{transition:background .16s ease,border-color .16s ease,color .16s ease;}
+  #cryptoSignalChatOpen:hover .csc-header-online-count{background:rgba(16,185,129,.18)!important;border-color:rgba(52,211,153,.42)!important;color:#bbf7d0!important;}
+}
 </style>
 
