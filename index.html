@@ -22313,13 +22313,13 @@ if (
             menu.style.left=Math.max(margin,Math.min(vw-w-margin,cr.left))+"px";menu.style.right="auto";menu.style.top="0px";menu.style.maxHeight=Math.max(120,vh-20)+"px";
             const mh=menu.offsetHeight;let top=r.bottom+6;if(top+mh>vh-margin&&r.top-mh-6>=margin)top=r.top-mh-6;else if(top+mh>vh-margin)top=Math.max(margin,vh-mh-margin);menu.style.top=top+"px";
         }
-        function close(){closeOnlinePanel();menu.classList.remove("is-open");picker.classList.remove("open");trigger.classList.remove("open");trigger.setAttribute("aria-expanded","false");}
+        function close(){menu.classList.remove("is-open");picker.classList.remove("open");trigger.classList.remove("open");trigger.setAttribute("aria-expanded","false");}
         select.addEventListener("change",()=>{
             preservedValue=String(select.value||"").toUpperCase();
             crossoverPersistSelection(selectorIndex,preservedValue);
             sync();
         });
-        trigger.addEventListener("click",e=>{e.stopPropagation();const open=!menu.classList.contains("is-open");if(open){document.querySelectorAll(".crossover-coin-menu.is-open").forEach(m=>m.classList.remove("is-open"));document.querySelectorAll(".crossover-coin-picker.open").forEach(p=>p.classList.remove("open"));menu.classList.add("is-open");picker.classList.add("open");trigger.classList.add("open");trigger.setAttribute("aria-expanded","true");requestAnimationFrame(positionMenu);}else close();});
+        trigger.addEventListener("click",e=>{e.stopPropagation();const open=!menu.classList.contains("is-open");if(open){document.querySelectorAll(".crossover-coin-menu.is-open").forEach(m=>m.classList.remove("is-open"));document.querySelectorAll(".crossover-coin-picker.open").forEach(p=>p.classList.remove("open"));document.querySelectorAll(".crossover-coin-trigger.open").forEach(t=>{t.classList.remove("open");t.setAttribute("aria-expanded","false");});menu.classList.add("is-open");picker.classList.add("open");trigger.classList.add("open");trigger.setAttribute("aria-expanded","true");requestAnimationFrame(positionMenu);}else close();});
         window.addEventListener("resize",positionMenu,{passive:true});window.addEventListener("scroll",positionMenu,{passive:true,capture:true});document.addEventListener("click",e=>{if(e.target!==menu&&!menu.contains(e.target)&&e.target!==trigger&&!trigger.contains(e.target))close();});
         picker.appendChild(trigger);select.parentNode.insertBefore(picker,select);select.style.position="absolute";select.style.width="1px";select.style.height="1px";select.style.opacity="0";select.style.pointerEvents="none";select.style.clipPath="inset(50%)";
         select._rebuildCrossoverPicker=rebuild;rebuild();
