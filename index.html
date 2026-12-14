@@ -1337,7 +1337,20 @@ h1 {
 #cryptoMini{
     display:none;
 }
+#shadiUltraOnlineCount{display:none;}
 @media (max-height: 199px) {
+    #shadiUltraOnlineCount{
+        display:inline-block !important;
+        flex:0 0 auto;
+        margin:0 2px;
+        color:#f1f5f9;
+        font-family:inherit;
+        font-size:13px;
+        font-weight:800;
+        font-variant-numeric:tabular-nums;
+        line-height:1;
+        letter-spacing:-.35px;
+    }
         #cryptoMini{
         display:inline;
     }
@@ -6057,7 +6070,7 @@ h1 {
 .signal-header small{order:2;}
 @media(max-width:899px){
  .signal-header{justify-content:center;gap:7px;flex-wrap:nowrap;}
- .signal-header-cache-actions{gap:44px !important;column-gap:44px !important;}
+ .signal-header-cache-actions{gap:2px !important;column-gap:2px !important;}
  .signal-header-cache-actions .global-pulse-cache-action{width:23px;height:23px;min-width:23px;border-radius:7px;font-size:15px;}
 }
 
@@ -6803,6 +6816,19 @@ h1 {
   color: rgba(207, 220, 235, .72) !important;
 }
 </style>
+
+<style id="crypto-signal-mobile-backup-icons-spacing-fix">
+/* Keep the download and restore controls compact on phones so they never
+   collide with the title or the status text in the narrow header row. */
+@media (max-width: 899px) {
+  .signal-header-cache-actions {
+    gap: 3px !important;
+    column-gap: 3px !important;
+    row-gap: 0 !important;
+    flex-wrap: nowrap !important;
+  }
+}
+</style>
 </head>
 <body>
 <!--
@@ -6911,6 +6937,7 @@ h1 {
     id="cryptoMini">
     -
 </span>
+<span id="shadiUltraOnlineCount" aria-label="SHADI Chat online users">0</span>
 <span id="rfkjUltraMini" class="rfkj-ultra-mini" aria-label="Signal Matrix">
     <span id="rfkjUltraPrice">-</span>
     <span class="rfkj-ultra-arrows">
@@ -27232,7 +27259,7 @@ async function rahLiveCommodity(item,generation){
  function renderOnlinePanel(){if(!onlineModal||!onlineRows)return;const total=Math.max(0,onlineCount),selfOnline=!!(socket&&socket.readyState===WebSocket.OPEN&&connected),currentTime=Date.now();const setText=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=String(value)};setText('cscOnlineModalCount',total);setText('cscOnlineStatCount',total);setText('cscOnlineStatConnection',selfOnline?'متصل و پایدار':'قطع / در حال اتصال');setText('cscOnlineStatUpdated',formatLocalClock(presenceUpdatedAt||currentTime));onlineRows.textContent='';const users=Array.isArray(onlineUsers)?onlineUsers:[];if(!users.length){const row=document.createElement('tr');const cell=addOnlineCell(row,'فهرست کاربران از Worker دریافت نشده است','csc-online-muted');cell.colSpan=6;onlineRows.appendChild(row)}users.forEach(user=>{const isSelf=String(user.clientId||'')===clientId,row=document.createElement('tr');if(isSelf)row.className='csc-online-self-row';const name=String(user.name||'Trader');addOnlineUserCell(row,name,isSelf?'این دستگاه':'کاربر متصل',name.slice(0,1));addOnlineStatusCell(row,'آنلاین',true);addOnlineDeviceCell(row,String(user.device||'نامشخص'),String(user.browser||''));addOnlineCell(row,String(user.os||'نامشخص'));addOnlineCell(row,String(user.country||user.region||'نامشخص'));const connectedAt=Number(user.connectedAt)||0;const connectionCell=addOnlineCell(row,connectedAt?formatLocalClock(connectedAt)+' · '+formatOnlineDuration(connectedAt):'—');if(user.network){const networkSub=document.createElement('small');networkSub.textContent=String(user.network);networkSub.style.display='block';networkSub.style.marginTop='3px';networkSub.style.fontSize='9px';networkSub.style.color='#7e93ad';connectionCell.appendChild(networkSub)}onlineRows.appendChild(row)});setText('cscOnlineStatUpdated',formatLocalClock(presenceUpdatedAt||currentTime))}
  function openOnlinePanel(){if(!onlineModal)return;renderOnlinePanel();onlineModal.hidden=false;onlineModal.setAttribute('aria-hidden','false');requestAnimationFrame(()=>onlineModal.querySelector('.csc-online-dialog')?.focus())}
  function closeOnlinePanel(){if(!onlineModal)return;onlineModal.hidden=true;onlineModal.setAttribute('aria-hidden','true');presenceEl?.focus()}
- function updatePresence(payload){const data=payload&&typeof payload==='object'?payload:null;onlineCount=Math.max(0,Number(data?data.online:payload)||0);if(data&&Array.isArray(data.users))onlineUsers=data.users;presenceUpdatedAt=Date.now();const countEl=document.getElementById('cscOnlineCount'),headerCountEl=document.getElementById('cscHeaderOnlineCount');if(countEl)countEl.textContent=String(onlineCount);if(headerCountEl)headerCountEl.textContent=String(onlineCount);if(presenceEl)presenceEl.setAttribute('aria-label',onlineCount+' کاربر آنلاین؛ نمایش جزئیات');if(openBtn){openBtn.setAttribute('aria-label','Open global chat; '+onlineCount+' users online');openBtn.setAttribute('title','SHADI Chat · '+onlineCount+' users online')}if(onlineModal&&!onlineModal.hidden)renderOnlinePanel()}
+ function updatePresence(payload){const data=payload&&typeof payload==='object'?payload:null;onlineCount=Math.max(0,Number(data?data.online:payload)||0);if(data&&Array.isArray(data.users))onlineUsers=data.users;presenceUpdatedAt=Date.now();const countEl=document.getElementById('cscOnlineCount'),headerCountEl=document.getElementById('cscHeaderOnlineCount'),ultraCountEl=document.getElementById('shadiUltraOnlineCount');if(countEl)countEl.textContent=String(onlineCount);if(headerCountEl)headerCountEl.textContent=String(onlineCount);if(ultraCountEl)ultraCountEl.textContent=String(onlineCount);if(presenceEl)presenceEl.setAttribute('aria-label',onlineCount+' کاربر آنلاین؛ نمایش جزئیات');if(openBtn){openBtn.setAttribute('aria-label','Open global chat; '+onlineCount+' users online');openBtn.setAttribute('title','SHADI Chat · '+onlineCount+' users online')}if(onlineModal&&!onlineModal.hidden)renderOnlinePanel()}
  function clearAckTimer(){if(ackTimer){clearTimeout(ackTimer);ackTimer=null}}
  function settleBatchIfDone(){if(!inFlightBatch)return;const stillPending=inFlightBatch.some(id=>outbox.some(x=>x.clientMessageId===id));if(!stillPending){clearAckTimer();inFlightBatch=null;pumpOutbox()}}
  async function handleAck(items){if(!Array.isArray(items))return;const byId=new Map(outbox.map(x=>[x.clientMessageId,x])),acknowledged=new Set();for(const ack of items){const requestId=String(ack?.clientMessageId||''),item=byId.get(requestId);if(!item)continue;acknowledged.add(requestId);removePendingMessage(requestId);await renderMessage({id:ack.id,clientId,clientMessageId:requestId,name:item.name,text:item.text,ts:Number(ack.ts)||item.createdAt})}if(acknowledged.size){chatOK('send');outbox=outbox.filter(x=>!acknowledged.has(x.clientMessageId));await persistOutbox()}settleBatchIfDone();updateQueueStatus()}
@@ -28549,7 +28576,7 @@ async function rahLiveCommodity(item,generation){
     display: inline-flex !important; flex-wrap: nowrap !important;
     min-width: 0 !important; width: auto !important;
     margin: 0 !important; padding: 0 !important;
-    white-space: nowrap !important; gap: 70px !important; column-gap: 70px !important;
+    white-space: nowrap !important; gap: 2px !important; column-gap: 2px !important;
   }
   .signal-header-cache-actions .global-pulse-cache-action {
     flex: 0 0 20px !important; width: 20px !important;
@@ -29085,3 +29112,31 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 }
 </style>
 
+
+<style id="crypto-signal-mobile-backup-icons-comfortable-final">
+@media (max-width: 899px) {
+  html body .signal-board .signal-header .signal-header-cache-actions {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-wrap: nowrap !important;
+    gap: 12px !important;
+    column-gap: 12px !important;
+    row-gap: 0 !important;
+    width: max-content !important;
+    min-width: 0 !important;
+    max-width: max-content !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  html body .signal-board .signal-header .signal-header-cache-actions > .global-pulse-cache-action {
+    flex: 0 0 20px !important;
+    width: 20px !important;
+    min-width: 20px !important;
+    max-width: 20px !important;
+    height: 20px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+}
+</style>
