@@ -27056,9 +27056,6 @@ async function rahLiveCommodity(item,generation){
  <section id="cscChatPanel" role="dialog" aria-label="SHADI Chat" tabindex="-1">
   <header id="cscChatHead">
    <div class="csc-title">SHADI Chat <span id="cscChatSecureMark" title="رمزنگاری سرتاسری فعال است" aria-label="Encrypted chat">🔒</span></div>
-   <a id="cscChatApk" href="https://raw.githubusercontent.com/test1800/test1800.github.io/refs/heads/main/SHADI-Chat.apk" download="SHADI-Chat.apk" draggable="false" title="دانلود شادی چت برای اندروید (APK)" aria-label="دانلود شادی چت برای اندروید">
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
-   </a>
    <button id="cscChatKey" type="button" aria-label="تغییر کلید رمزنگاری" title="کلید رمزنگاری" aria-haspopup="dialog">
     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="8" cy="15" r="4.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M11.2 12.1 20 3.3m-3 3 2 2m-5-0.1 2 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
    </button>
@@ -27170,7 +27167,7 @@ async function rahLiveCommodity(item,generation){
  // Persistent SHADI Chat message font-size controls beside the APK download icon.
  const CHAT_FONT_SIZE_KEY='shadi_chat_message_font_size_v1';
  let chatMessageFontSize=Math.min(24,Math.max(11,parseInt(safeStore.get(CHAT_FONT_SIZE_KEY,'15'),10)||15));
- const apkDownloadButton=document.getElementById('cscChatApk');
+ const chatKeyButton=document.getElementById('cscChatKey');
  const fontControlStyle=document.createElement('style');
  fontControlStyle.id='shadi-chat-font-size-controls-style';
  fontControlStyle.textContent='#cscChatHead .csc-font-size-control{display:inline-flex;align-items:center;justify-content:center;flex:0 0 22px;width:22px;min-width:22px;height:24px;padding:0;border:1px solid rgba(148,163,184,.2);border-radius:7px;background:rgba(255,255,255,.035);color:#a9bdd5;font:700 17px/1 Arial,sans-serif;cursor:pointer;touch-action:manipulation}#cscChatHead .csc-font-size-control:hover{background:#ffffff12;color:#fff}#cscChatHead .csc-font-size-control:focus-visible{outline:2px solid #60a5fa;outline-offset:1px}#cscChatMessages .csc-msg-bubble,#cscChatMessages .csc-msg-text{font-size:'+chatMessageFontSize+'px!important;line-height:1.55!important}';
@@ -27194,14 +27191,14 @@ async function rahLiveCommodity(item,generation){
    if(minus){minus.disabled=chatMessageFontSize<=11;minus.title='کاهش اندازه فونت ('+chatMessageFontSize+'px)'}
    if(plus){plus.disabled=chatMessageFontSize>=24;plus.title='افزایش اندازه فونت ('+chatMessageFontSize+'px)'}
  }
- if(apkDownloadButton){
+ if(chatKeyButton){
    const makeFontButton=(id,label,aria)=>{
      const b=document.createElement('button');b.type='button';b.id=id;b.className='csc-font-size-control';b.textContent=label;b.setAttribute('aria-label',aria);
      b.addEventListener('pointerdown',e=>e.stopPropagation(),true);
      b.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();e.stopPropagation();chatMessageFontSize+=(id==='cscChatFontPlus'?1:-1);applyChatMessageFontSize(true)},true);
      return b;
    };
-   apkDownloadButton.insertAdjacentElement('afterend',makeFontButton('cscChatFontPlus','+','افزایش اندازه فونت پیام‌ها'));
+   chatKeyButton.insertAdjacentElement('beforebegin',makeFontButton('cscChatFontPlus','+','افزایش اندازه فونت پیام‌ها'));
    document.getElementById('cscChatFontPlus').insertAdjacentElement('afterend',makeFontButton('cscChatFontMinus','−','کاهش اندازه فونت پیام‌ها'));
  }
  applyChatMessageFontSize(false);
@@ -27418,7 +27415,7 @@ async function rahLiveCommodity(item,generation){
  function applyGeometry(g){if(!panel||!g)return;const v=viewport(),minW=Math.min(280,v.w-16),minH=Math.min(220,v.h-v.top-16),w=clamp(Number(g.w)||Math.min(620,v.w-32),minW,v.w-16),h=clamp(Number(g.h)||Math.min(680,v.h-v.top-16),minH,v.h-v.top-8),left=clamp(Number(g.left)||((v.w-w)/2),8,v.w-w-8),top=clamp(Number(g.top)||((v.h-h)/2),v.top,v.h-h-8);panel.style.width=w+'px';panel.style.height=h+'px';panel.style.left=left+'px';panel.style.top=top+'px';panel.style.transform='none'}
  function saveGeometry(){if(!panel)return;const r=panel.getBoundingClientRect();safeStore.set(PANEL_GEOMETRY_KEY,JSON.stringify({left:r.left,top:r.top,w:r.width,h:r.height}))}
  function restoreGeometry(){try{const raw=localStorage.getItem(PANEL_GEOMETRY_KEY);if(raw){applyGeometry(JSON.parse(raw));return}}catch(_){}const v=viewport(),w=Math.min(620,v.w-32),h=Math.min(680,v.h-v.top-16);applyGeometry({left:(v.w-w)/2,top:Math.max(v.top,(v.h-h)/2),w,h})}
- let panelPointer=null;head?.addEventListener('pointerdown',e=>{if(e.button!==undefined&&e.button!==0)return;if(e.target.closest('button,#cscChatApk,input,textarea,[role="button"]'))return;const r=panel.getBoundingClientRect();panelPointer={mode:'drag',id:e.pointerId,x:e.clientX,y:e.clientY,left:r.left,top:r.top};try{head.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault()});resizeHandle?.addEventListener('pointerdown',e=>{if(e.button!==undefined&&e.button!==0)return;const r=panel.getBoundingClientRect();panelPointer={mode:'resize',id:e.pointerId,x:e.clientX,y:e.clientY,w:r.width,h:r.height,left:r.left,top:r.top};try{resizeHandle.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault();e.stopPropagation()});
+ let panelPointer=null;head?.addEventListener('pointerdown',e=>{if(e.button!==undefined&&e.button!==0)return;if(e.target.closest('button,input,textarea,[role="button"]'))return;const r=panel.getBoundingClientRect();panelPointer={mode:'drag',id:e.pointerId,x:e.clientX,y:e.clientY,left:r.left,top:r.top};try{head.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault()});resizeHandle?.addEventListener('pointerdown',e=>{if(e.button!==undefined&&e.button!==0)return;const r=panel.getBoundingClientRect();panelPointer={mode:'resize',id:e.pointerId,x:e.clientX,y:e.clientY,w:r.width,h:r.height,left:r.left,top:r.top};try{resizeHandle.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault();e.stopPropagation()});
  function movePanelPointer(e){if(!panelPointer||e.pointerId!==panelPointer.id)return;const v=viewport(),dx=e.clientX-panelPointer.x,dy=e.clientY-panelPointer.y;if(panelPointer.mode==='drag')applyGeometry({left:clamp(panelPointer.left+dx,8,v.w-panel.offsetWidth-8),top:clamp(panelPointer.top+dy,v.top,v.h-panel.offsetHeight-8),w:panel.offsetWidth,h:panel.offsetHeight});else{const minW=Math.min(280,v.w-16),minH=Math.min(220,v.h-v.top-16);applyGeometry({left:panelPointer.left,top:panelPointer.top,w:clamp(panelPointer.w+dx,minW,v.w-panelPointer.left-8),h:clamp(panelPointer.h+dy,minH,v.h-Math.max(v.top,panelPointer.top)-8)})}}
  function endPanelPointer(e){if(!panelPointer||e.pointerId!==panelPointer.id)return;panelPointer=null;saveGeometry()}
  document.addEventListener('pointermove',movePanelPointer);document.addEventListener('pointerup',endPanelPointer);document.addEventListener('pointercancel',endPanelPointer);
@@ -28899,8 +28896,6 @@ async function rahLiveCommodity(item,generation){
 #cscChatRefresh{width:32px;min-width:32px;height:32px;border:0;border-radius:9px;background:transparent;color:#8bd5f5;font-size:23px;line-height:1;padding:0;cursor:pointer;display:grid;place-items:center;box-shadow:none}
 #cscChatRefresh:hover,#cscChatRefresh:focus-visible{background:transparent;color:#fff;border:0;box-shadow:none}
 #cscChatRefresh.is-refreshing{animation:cscChatRefreshSpin .8s linear infinite;pointer-events:none}@keyframes cscChatRefreshSpin{to{transform:rotate(360deg)}}
-#cscChatApk{display:grid;place-items:center;flex:0 0 26px;height:28px;border-radius:7px;color:#879bb4;text-decoration:none;cursor:pointer}
-#cscChatApk:hover,#cscChatApk:focus-visible{background:#ffffff0d;color:#c4d8f1}
 #cscChatKey{width:27px;min-width:27px;height:27px;display:grid;place-items:center;padding:0;border:1px solid rgba(148,163,184,.16);border-radius:8px;background:rgba(255,255,255,.025);color:#8297b2;cursor:pointer;opacity:.78}
 #cscChatKey:hover,#cscChatKey:focus-visible{color:#c4d8f1;border-color:#58718f;opacity:1;outline:none}
 #cscChatMessages{flex:1;min-height:0;overflow:auto;padding:13px;display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain;direction:rtl;text-align:right}
@@ -29056,8 +29051,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 #cscChatHead .csc-title{font-size:13px!important;line-height:1!important}
 #cscChatHead #cscChatRefresh{width:25px!important;min-width:25px!important;height:25px!important;font-size:19px!important}
 #cscChatHead #cscChatKey{width:24px!important;min-width:24px!important;height:24px!important}
-#cscChatHead #cscChatApk{flex-basis:23px!important;height:24px!important}
-#cscChatHead #cscChatApk svg{width:14px!important;height:14px!important}
 #cscChatHead #cscChatPresence{font-size:10px!important;padding:3px 5px!important;line-height:1!important}
 #cscChatHead #cscChatClose{width:25px!important;height:25px!important;font-size:18px!important;line-height:1!important}
 @media(max-width:600px){#cscChatHead{min-height:35px!important;height:35px!important;padding:4px 7px!important;padding-top:4px!important;gap:5px!important}#cscChatHead .csc-title{font-size:13px!important}}
