@@ -27448,7 +27448,7 @@ async function rahLiveCommodity(item,generation){
      }
    }))).observe(fontMessages,{childList:true,subtree:true});
  }
- const E2EE_PREFIX='SHADI-E2EE-1:',E2EE_DB='shadi-chat-e2ee',E2EE_STORE='keys',E2EE_OUTBOX_STORE='outbox',E2EE_HISTORY_STORE='encrypted_arvan_history',MAX_ENCRYPTED_HISTORY=120,E2EE_KEY_ID='group-key-v1',E2EE_FINGERPRINT_KEY='shadi_chat_e2ee_fingerprint_v1';
+ const E2EE_PREFIX='SHADI-E2EE-1:',E2EE_DB='shadi-chat-e2ee',E2EE_STORE='keys',E2EE_OUTBOX_STORE='outbox',E2EE_HISTORY_STORE='encrypted_arvan_history',MAX_ENCRYPTED_HISTORY=20000,E2EE_KEY_ID='group-key-v1',E2EE_FINGERPRINT_KEY='shadi_chat_e2ee_fingerprint_v1';
  const E2EE_AAD=new TextEncoder().encode('SHADI-CHAT|GROUP|E2EE|V1');
  const OUTBOX_KEY='csc_chat_outbox_e2ee_v1',LEGACY_OUTBOX_KEY='csc_chat_outbox_v2',MAX_OUTBOX=500,MAX_BATCH=20,ACK_TIMEOUT_MS=12000;
  let chatCryptoKey=null,e2eeDbPromise=null,legacyPlainOutbox=[];
