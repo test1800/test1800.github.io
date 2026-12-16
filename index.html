@@ -27378,8 +27378,8 @@ async function rahLiveCommodity(item,generation){
  'use strict';
  const CHAT_WS_URL='wss://crypto-signal-chat.rxw.workers.dev/ws';
  const ARVAN_BASE='https://shadi-chat.mimabdibcc-4uywm.arvanedge.ir';
- const SERVER_KEY='shadi_chat_selected_server_v2';
- let selectedServer='cloudflare';try{const savedServer=localStorage.getItem(SERVER_KEY);if(savedServer==='arvan'||savedServer==='cloudflare')selectedServer=savedServer}catch(_){}
+ const SERVER_KEY='shadi_chat_selected_server_v3';
+ let selectedServer='arvan';try{const savedServer=localStorage.getItem(SERVER_KEY);if(savedServer==='arvan'||savedServer==='cloudflare')selectedServer=savedServer}catch(_){}
  let arvanController=null,sendInProgress=false;
  const DECRYPT_FAILURE_TEXT='رمزگشایی ناموفق؛ کلید گروه یکسان نیست یا پیام آسیب دیده است.';
  let hideDecryptFailureMessages=true;
