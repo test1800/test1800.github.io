@@ -27380,7 +27380,7 @@ async function rahLiveCommodity(item,generation){
  const ARVAN_BASE='https://shadi-chat.mimabdibcc-4uywm.arvanedge.ir';
  const SERVER_KEY='shadi_chat_selected_server_v2';
  let selectedServer='cloudflare';try{const savedServer=localStorage.getItem(SERVER_KEY);if(savedServer==='arvan'||savedServer==='cloudflare')selectedServer=savedServer}catch(_){}
- let arvanController=null,sendInProgress=false;
+ let arvanController=null,cloudflareSocket=null,cloudflareReady=false,arvanReady=false,sendInProgress=false;
  const DECRYPT_FAILURE_TEXT='رمزگشایی ناموفق؛ کلید گروه یکسان نیست یا پیام آسیب دیده است.';
  let hideDecryptFailureMessages=true;
 
@@ -27470,6 +27470,9 @@ async function rahLiveCommodity(item,generation){
  function syncChatNameField(){const nick=String(nameEl.value||'').trim();const isCustom=!!nick&&!/^(?:Trader|Trader-[a-z0-9]+)$/i.test(nick);chatPanel?.classList.toggle('has-chat-name',isCustom);}
  syncChatNameField();
  let socket=null,retryTimer=null,retryDelay=1200,connected=false,connectionReady=false,seen=new Set(),onlineCount=0,unreadCount=0,suppressChatNotifications=false;
+ const arvanSendTransport={get readyState(){return arvanReady?WebSocket.OPEN:WebSocket.CONNECTING},close(){try{if(arvanController)arvanController.abort()}catch(_){}}};
+ function syncSelectedSendTransport(){if(selectedServer==='cloudflare'){socket=cloudflareSocket;connectionReady=!!(cloudflareReady&&cloudflareSocket&&cloudflareSocket.readyState===WebSocket.OPEN)}else{socket=arvanSendTransport;connectionReady=!!arvanReady}connected=connectionReady;openBtn.classList.toggle('is-chat-connected',connected);if(dot)dot.classList.toggle('online',connected)}
+ function stopChatReceivers(){if(retryTimer){clearTimeout(retryTimer);retryTimer=null}const oldCloudflare=cloudflareSocket;cloudflareSocket=null;cloudflareReady=false;const oldArvan=arvanController;arvanController=null;arvanReady=false;socket=null;connectionReady=false;connected=false;if(oldCloudflare){try{oldCloudflare.close(4001,'SHADI receiver restart')}catch(_){}}if(oldArvan){try{oldArvan.abort()}catch(_){}}syncSelectedSendTransport()}
  // Start in the disconnected visual state; setStatus() is the only source of connection color.
  openBtn.classList.remove('is-chat-connected');
  let outbox=[],inFlightBatch=null,ackTimer=null;
@@ -27546,7 +27549,7 @@ async function rahLiveCommodity(item,generation){
  async function e2eeImportAndStore(rawText){if(!window.crypto||!crypto.subtle||!crypto.getRandomValues){chatIssue('crypto');throw new Error('رمزنگاری امن Web Crypto در این مرورگر فعال نیست.');}let raw;try{raw=e2eeFromB64(rawText)}catch(error){chatIssue('key');throw error}if(raw.length!==32){chatIssue('key');raw.fill(0);throw new Error('کلید باید دقیقاً ۳۲ بایت (۲۵۶ بیت) باشد.')}chatOK('key');const fingerprint=await e2eeFingerprint(raw),key=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['encrypt','decrypt']);raw.fill(0);let sameKey=!!(safeStore.get(E2EE_FINGERPRINT_KEY,'')&&safeStore.get(E2EE_FINGERPRINT_KEY,'')===fingerprint);
   if(!sameKey&&outbox.length){try{for(const item of outbox)await e2eeDecryptWithKey(item.text,key);sameKey=true}catch(_){sameKey=false}}
   if(!sameKey&&outbox.length){const ok=confirm('در صف ارسال '+outbox.length+' پیام رمز‌شده با کلید قبلی وجود دارد. با تغییر کلید، این پیام‌ها دیگر قابل خواندن یا ارسال نیستند. آیا آن‌ها حذف شوند و کلید جدید جایگزین شود؟');if(!ok){throw new Error('تغییر کلید لغو شد؛ پیام‌های صف حفظ شدند.')}outbox=[];await persistOutbox()}
-  if(socket){const old=socket;socket=null;try{old.close(4001,'encryption key changed')}catch(_){}}connectionReady=false;clearAckTimer();inFlightBatch=null;
+  stopChatReceivers();clearAckTimer();inFlightBatch=null;
   try{await e2eeDbPut(key);chatOK('store','crypto')}catch(error){chatIssue('store');throw error}chatCryptoKey=key;safeStore.set(E2EE_FINGERPRINT_KEY,fingerprint);await encryptLegacyOutbox();await restoreEncryptedOutbox();await syncNativePendingChatMessages();return true}
  document.getElementById('cscE2eeGenerate')?.addEventListener('click',async()=>{try{await e2eeGenerate();chatOK('crypto','key')}catch(err){chatIssue('crypto');if(e2eeError)e2eeError.textContent=String(err.message||err)}});
  document.getElementById('cscE2eeCopy')?.addEventListener('click',async()=>{try{await e2eeCopy()}catch(err){if(e2eeError)e2eeError.textContent=String(err.message||err)}});
@@ -27587,7 +27590,7 @@ async function rahLiveCommodity(item,generation){
  window.__shadiSyncNativeChatVisibility=()=>setNativeChatOpen(!document.hidden&&!!overlay.classList.contains('open'));document.addEventListener('visibilitychange',()=>window.__shadiSyncNativeChatVisibility());window.addEventListener('focus',()=>window.__shadiSyncNativeChatVisibility());
  function markRead(){unreadCount=0;lastRead=Date.now();safeStore.set(LAST_READ_KEY,String(lastRead));showUnread()}
  function setStatus(t,online){if(statusEl)statusEl.textContent=t;connected=!!online;openBtn.classList.toggle('is-chat-connected',connected);if(dot)dot.classList.toggle('online',connected)}
- function updateQueueStatus(){if(outbox.length){setStatus(outbox.length+' پیام رمز‌شده در صف ارسال؛ ارسال خودکار به ترتیب…',!!(socket&&socket.readyState===WebSocket.OPEN))}else if(socket&&socket.readyState===WebSocket.OPEN){setStatus('متصل هستید؛ پیام‌ها به‌صورت رمزنگاری‌شده ارسال می‌شوند.',true)}}
+ function updateQueueStatus(){syncSelectedSendTransport();if(outbox.length){setStatus(outbox.length+' پیام رمز‌شده در صف ارسال؛ ارسال خودکار از '+(selectedServer==='arvan'?'Arvan':'Cloudflare')+'…',connectionReady)}else if(connectionReady){setStatus('مسیر ارسال '+(selectedServer==='arvan'?'Arvan Edge':'Cloudflare')+' آماده است؛ دریافت از هر دو سرور فعال است.',true)}}
  function timeLabel(ts){try{return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Tehran',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(Number(ts)||Date.now()))}catch(_){return ''}}
  function saveHidden(){hiddenIds=hiddenIds.slice(-MAX_ENCRYPTED_HISTORY);safeStore.set(CHAT_DELETED_KEY,JSON.stringify(hiddenIds))}
  function hideMessage(id){if(!id)return;id=String(id);if(!hiddenIds.includes(id)){hiddenIds.push(id);saveHidden()}deleteCachedEncryptedMessage(id);const node=Array.from(messagesEl.querySelectorAll('.csc-msg')).find(el=>el.dataset.messageId===id);if(node)node.remove();if(!messagesEl.querySelector('.csc-msg'))messagesEl.innerHTML='<div id="cscChatEmpty">پیامی برای نمایش وجود ندارد.</div>'}
@@ -27714,7 +27717,7 @@ async function rahLiveCommodity(item,generation){
  function addOnlineUserCell(row,name,subtitle,initial){const cell=document.createElement('td'),wrap=document.createElement('div'),avatar=document.createElement('span'),labels=document.createElement('span'),title=document.createElement('span'),sub=document.createElement('small');wrap.className='csc-online-user';avatar.className='csc-online-avatar';avatar.textContent=initial||'؟';labels.style.display='block';title.className='csc-online-user-name';title.textContent=name;sub.className='csc-online-user-sub';sub.textContent=subtitle||'';labels.append(title,sub);wrap.append(avatar,labels);cell.appendChild(wrap);row.appendChild(cell)}
  function addOnlineStatusCell(row,label,online){const cell=document.createElement('td'),badge=document.createElement('span'),dot=document.createElement('i');badge.className='csc-online-status';dot.setAttribute('aria-hidden','true');badge.append(dot,document.createTextNode(label));if(!online){badge.style.background='rgba(148,163,184,.09)';badge.style.color='#a0aec0';dot.style.background='#94a3b8'}cell.appendChild(badge);row.appendChild(cell)}
  function addOnlineDeviceCell(row,device,browser){const cell=document.createElement('td'),main=document.createElement('span'),sub=document.createElement('small');main.textContent=device;sub.textContent=browser||'مرورگر نامشخص';sub.style.display='block';sub.style.marginTop='3px';sub.style.fontSize='9px';sub.style.color='#7e93ad';cell.append(main,sub);row.appendChild(cell)}
- function renderOnlinePanel(){if(!onlineModal||!onlineRows)return;const serverLabel=selectedServer==='arvan'?'Arvan Edge':'Cloudflare';const title=document.getElementById('cscOnlineTitle'),subtitle=onlineModal.querySelector('.csc-online-heading p');if(title)title.textContent='کاربران آنلاین — '+serverLabel;if(subtitle)subtitle.textContent='فقط کاربران متصل به سرور '+serverLabel;const total=Math.max(0,onlineCount),selfOnline=!!(socket&&socket.readyState===WebSocket.OPEN&&connected),currentTime=Date.now();const setText=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=String(value)};setText('cscOnlineModalCount',total);setText('cscOnlineStatCount',total);setText('cscOnlineStatConnection',selfOnline?'متصل و پایدار':'قطع / در حال اتصال');setText('cscOnlineStatUpdated',formatLocalClock(presenceUpdatedAt||currentTime));onlineRows.textContent='';const users=Array.isArray(onlineUsers)?onlineUsers:[];if(!users.length){const row=document.createElement('tr');const cell=addOnlineCell(row,'فهرست کاربران از Worker دریافت نشده است','csc-online-muted');cell.colSpan=6;onlineRows.appendChild(row)}users.forEach(user=>{const isSelf=String(user.clientId||'')===clientId,row=document.createElement('tr');if(isSelf)row.className='csc-online-self-row';const name=String(user.name||'Trader');addOnlineUserCell(row,name,isSelf?'این دستگاه':'کاربر متصل',name.slice(0,1));addOnlineStatusCell(row,'آنلاین',true);addOnlineDeviceCell(row,String(user.device||'نامشخص'),String(user.browser||''));addOnlineCell(row,String(user.os||'نامشخص'));addOnlineCell(row,String(user.country||user.region||'نامشخص'));const connectedAt=Number(user.connectedAt)||0;const connectionCell=addOnlineCell(row,connectedAt?formatLocalClock(connectedAt)+' · '+formatOnlineDuration(connectedAt):'—');if(user.network){const networkSub=document.createElement('small');networkSub.textContent=String(user.network);networkSub.style.display='block';networkSub.style.marginTop='3px';networkSub.style.fontSize='9px';networkSub.style.color='#7e93ad';connectionCell.appendChild(networkSub)}onlineRows.appendChild(row)});setText('cscOnlineStatUpdated',formatLocalClock(presenceUpdatedAt||currentTime))}
+ function renderOnlinePanel(){if(!onlineModal||!onlineRows)return;const serverLabel=selectedServer==='arvan'?'Arvan Edge':'Cloudflare';const title=document.getElementById('cscOnlineTitle'),subtitle=onlineModal.querySelector('.csc-online-heading p');if(title)title.textContent='کاربران آنلاین — '+serverLabel;if(subtitle)subtitle.textContent='فقط کاربران متصل به سرور '+serverLabel;const total=Math.max(0,onlineCount),selfOnline=!!(connectionReady&&connected),currentTime=Date.now();const setText=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=String(value)};setText('cscOnlineModalCount',total);setText('cscOnlineStatCount',total);setText('cscOnlineStatConnection',selfOnline?'متصل و پایدار':'قطع / در حال اتصال');setText('cscOnlineStatUpdated',formatLocalClock(presenceUpdatedAt||currentTime));onlineRows.textContent='';const users=Array.isArray(onlineUsers)?onlineUsers:[];if(!users.length){const row=document.createElement('tr');const cell=addOnlineCell(row,'فهرست کاربران از Worker دریافت نشده است','csc-online-muted');cell.colSpan=6;onlineRows.appendChild(row)}users.forEach(user=>{const isSelf=String(user.clientId||'')===clientId,row=document.createElement('tr');if(isSelf)row.className='csc-online-self-row';const name=String(user.name||'Trader');addOnlineUserCell(row,name,isSelf?'این دستگاه':'کاربر متصل',name.slice(0,1));addOnlineStatusCell(row,'آنلاین',true);addOnlineDeviceCell(row,String(user.device||'نامشخص'),String(user.browser||''));addOnlineCell(row,String(user.os||'نامشخص'));addOnlineCell(row,String(user.country||user.region||'نامشخص'));const connectedAt=Number(user.connectedAt)||0;const connectionCell=addOnlineCell(row,connectedAt?formatLocalClock(connectedAt)+' · '+formatOnlineDuration(connectedAt):'—');if(user.network){const networkSub=document.createElement('small');networkSub.textContent=String(user.network);networkSub.style.display='block';networkSub.style.marginTop='3px';networkSub.style.fontSize='9px';networkSub.style.color='#7e93ad';connectionCell.appendChild(networkSub)}onlineRows.appendChild(row)});setText('cscOnlineStatUpdated',formatLocalClock(presenceUpdatedAt||currentTime))}
  function openOnlinePanel(){if(!onlineModal)return;renderOnlinePanel();onlineModal.hidden=false;onlineModal.setAttribute('aria-hidden','false');requestAnimationFrame(()=>onlineModal.querySelector('.csc-online-dialog')?.focus())}
  function closeOnlinePanel(){if(!onlineModal)return;onlineModal.hidden=true;onlineModal.setAttribute('aria-hidden','true');presenceEl?.focus()}
  function updatePresence(payload,source=selectedServer){if(source!==selectedServer)return;const data=payload&&typeof payload==='object'?payload:null;onlineCount=Math.max(0,Number(data?data.online:payload)||0);if(data&&Array.isArray(data.users))onlineUsers=data.users;presenceUpdatedAt=Date.now();const countEl=document.getElementById('cscOnlineCount'),headerCountEl=document.getElementById('cscHeaderOnlineCount'),ultraCountEl=document.getElementById('shadiUltraOnlineCount');if(countEl)countEl.textContent=String(onlineCount);if(headerCountEl)headerCountEl.textContent=String(onlineCount);if(ultraCountEl)ultraCountEl.textContent=String(onlineCount);if(typeof syncNativeWidgetSnapshot==="function")syncNativeWidgetSnapshot();if(presenceEl)presenceEl.setAttribute('aria-label',onlineCount+' کاربر آنلاین؛ نمایش جزئیات');if(openBtn){openBtn.setAttribute('aria-label','Open global chat; '+onlineCount+' users online');openBtn.setAttribute('title','SHADI Chat · '+onlineCount+' users online')}if(onlineModal&&!onlineModal.hidden)renderOnlinePanel()}
@@ -27725,7 +27728,7 @@ async function rahLiveCommodity(item,generation){
  paintServer();
  serverTrigger?.addEventListener('click',e=>{e.stopPropagation();const show=serverMenu.style.display!=='block';serverMenu.style.display=show?'block':'none';serverTrigger.setAttribute('aria-expanded',String(show))});
  document.addEventListener('click',e=>{if(serverMenu&&!serverMenu.contains(e.target)&&e.target!==serverTrigger){serverMenu.style.display='none';serverTrigger?.setAttribute('aria-expanded','false')}});
- serverMenu?.querySelectorAll('[data-server]').forEach(b=>b.addEventListener('click',()=>{const next=b.dataset.server;serverMenu.style.display='none';serverTrigger?.setAttribute('aria-expanded','false');if(next===selectedServer)return;selectedServer=next;try{localStorage.setItem(SERVER_KEY,next)}catch(_){}try{if(window.AndroidNotifications&&typeof window.AndroidNotifications.setChatServer==='function')window.AndroidNotifications.setChatServer(next)}catch(_){}paintServer();connected=false;onlineUsers=[];onlineCount=0;updatePresence({online:0,users:[]},selectedServer);if(retryTimer){clearTimeout(retryTimer);retryTimer=null}const old=socket;socket=null;connectionReady=false;clearAckTimer();inFlightBatch=null;if(arvanController){arvanController.abort();arvanController=null}if(old&&old.close)try{old.close(4001,'server changed')}catch(_){}setStatus('در حال اتصال به '+(selectedServer==='arvan'?'Arvan Edge':'Cloudflare')+'…',false);if(overlay.classList.contains('open')&&chatCryptoKey)connect()}));
+ serverMenu?.querySelectorAll('[data-server]').forEach(b=>b.addEventListener('click',()=>{const next=b.dataset.server;serverMenu.style.display='none';serverTrigger?.setAttribute('aria-expanded','false');if(next===selectedServer)return;selectedServer=next;try{localStorage.setItem(SERVER_KEY,next)}catch(_){}try{if(window.AndroidNotifications&&typeof window.AndroidNotifications.setChatServer==='function')window.AndroidNotifications.setChatServer(next)}catch(_){}paintServer();onlineUsers=[];onlineCount=0;updatePresence({online:0,users:[]},selectedServer);clearAckTimer();inFlightBatch=null;syncSelectedSendTransport();setStatus('مسیر ارسال روی '+(selectedServer==='arvan'?'Arvan Edge':'Cloudflare')+' قرار گرفت؛ دریافت از هر دو سرور فعال است.',connectionReady);if(overlay.classList.contains('open')&&chatCryptoKey){connect();if(connectionReady)updateQueueStatus()}}));
  function paintDecodeErrorToggle(){if(!decodeErrorToggle)return;decodeErrorToggle.setAttribute('aria-pressed',String(hideDecryptFailureMessages));const label=hideDecryptFailureMessages?'پنهان‌سازی خطاهای رمزگشایی فعال است؛ برای نمایش کلیک کنید':'نمایش خطاهای رمزگشایی فعال است؛ برای پنهان‌سازی کلیک کنید';decodeErrorToggle.title=label;decodeErrorToggle.setAttribute('aria-label',label);decodeErrorToggle.style.background=hideDecryptFailureMessages?'rgba(59,130,246,.2)':'transparent';decodeErrorToggle.style.color=hideDecryptFailureMessages?'#8fc7ff':'#aab8c8';decodeErrorToggle.style.borderColor=hideDecryptFailureMessages?'#456f9c':'#40536d';const slash=decodeErrorToggle.querySelector('[data-decode-slash]');if(slash)slash.style.display=hideDecryptFailureMessages?'':'none'}
  decodeErrorToggle?.addEventListener('click',()=>{hideDecryptFailureMessages=!hideDecryptFailureMessages;paintDecodeErrorToggle();messagesEl.querySelectorAll('.csc-msg[data-decrypt-failure="true"]').forEach(node=>{if(hideDecryptFailureMessages)node.style.setProperty('display','none','important');else node.style.removeProperty('display')})});
  paintDecodeErrorToggle();
@@ -27734,22 +27737,216 @@ async function rahLiveCommodity(item,generation){
  function settleBatchIfDone(){if(!inFlightBatch)return;const stillPending=inFlightBatch.some(id=>outbox.some(x=>x.clientMessageId===id));if(!stillPending){clearAckTimer();inFlightBatch=null;pumpOutbox()}}
  async function handleAck(items){if(!Array.isArray(items))return;const byId=new Map(outbox.map(x=>[x.clientMessageId,x])),acknowledged=new Set();for(const ack of items){const requestId=String(ack?.clientMessageId||''),item=byId.get(requestId);if(!item)continue;acknowledged.add(requestId);removePendingMessage(requestId);await renderMessage({id:ack.id,clientId,clientMessageId:requestId,name:item.name,text:item.text,ts:Number(ack.ts)||item.createdAt})}if(acknowledged.size){chatOK('send');outbox=outbox.filter(x=>!acknowledged.has(x.clientMessageId));await persistOutbox()}settleBatchIfDone();updateQueueStatus()}
  async function handleMessageError(d){chatIssue('send');const requestId=String(d.clientMessageId||'');if(d.retryable){setStatus(String(d.message||'خطای موقت سرور؛ ارسال مجدداً تلاش می‌شود.'),connected);return}if(requestId){outbox=outbox.filter(x=>x.clientMessageId!==requestId);await persistOutbox();removePendingMessage(requestId)}setStatus(String(d.message||'یک پیام توسط سرور پذیرفته نشد.'),connected);settleBatchIfDone()}
- function pumpOutbox(){if(!connectionReady||!socket||(selectedServer==='cloudflare'&&socket.readyState!==WebSocket.OPEN)||inFlightBatch||!outbox.length)return;if(outbox.some(x=>x.keyValid===false)){setStatus('یک یا چند پیام صف با کلید فعلی رمزگشایی نمی‌شوند؛ کلید گروه را بررسی کنید.',false);return}const batch=outbox.slice(0,MAX_BATCH);const payload={type:'messages',clientId,messages:batch.map(x=>({clientMessageId:x.clientMessageId,name:x.name,text:x.text}))};if(selectedServer==='arvan'){sendArvanBatch(batch,payload);return}try{socket.send(JSON.stringify(payload));inFlightBatch=batch.map(x=>x.clientMessageId);clearAckTimer();ackTimer=setTimeout(()=>{if(!inFlightBatch)return;chatIssue('ack');inFlightBatch=null;ackTimer=null;connectionReady=false;setStatus('تأیید سرور دیر رسید؛ ارسال امن دوباره تلاش می‌شود…',false);try{socket.close(4000,'ack timeout')}catch(_){scheduleReconnect()}},ACK_TIMEOUT_MS);setStatus('در حال ارسال '+outbox.length+' پیام رمز‌شده…',true)}catch(_){chatIssue('send');inFlightBatch=null;setStatus('ارسال موقتاً ناموفق بود؛ پیام‌های رمز‌شده در صف محفوظ‌اند.',false);try{socket.close()}catch(_){scheduleReconnect()}}}
- function connect(){if(selectedServer==='arvan'){connectArvan();return}if(!chatCryptoKey){setStatus('برای اتصال، ابتدا کلید رمزنگاری گروه را فعال کنید.',false);return}if(socket&&[WebSocket.OPEN,WebSocket.CONNECTING].includes(socket.readyState))return;if(!/^wss:\/\//.test(CHAT_WS_URL)||CHAT_WS_URL.includes('YOUR-CHAT-WORKER')){chatIssue('link');setStatus('سرور پیام‌رسان هنوز پیکربندی نشده است.',false);updatePresence({online:0,users:[]},'cloudflare');return}const nick=(nameEl.value.trim()||'Trader').slice(0,24);safeStore.set('csc_chat_name',nick);ownDeviceInfo=detectOwnDevice();const net=navigator.connection||navigator.mozConnection||navigator.webkitConnection;const networkLabel='WSS · '+String(net?.type||net?.effectiveType||'شبکه نامشخص');let ws;try{const presenceQuery=new URLSearchParams({name:nick,client:clientId,device:ownDeviceInfo.device,os:ownDeviceInfo.os,browser:ownDeviceInfo.browser,network:networkLabel});ws=new WebSocket(CHAT_WS_URL+'?'+presenceQuery.toString())}catch(_){chatIssue('link');scheduleReconnect();return}socket=ws;setTimeout(()=>{if(socket===ws&&!connectionReady&&!chatLeaving)chatIssue('sync')},20000);connectionReady=false;
-  ws.onopen=()=>{if(socket!==ws||selectedServer!=='cloudflare')return;ownConnectedAt=Date.now();ownDeviceInfo=detectOwnDevice();retryDelay=1200;setStatus('اتصال برقرار شد؛ در حال همگام‌سازی پیام‌های رمز‌شده…',true);if(onlineModal&&!onlineModal.hidden)renderOnlinePanel()};
-  ws.onmessage=async e=>{if(socket!==ws||selectedServer!=='cloudflare')return;let d;try{d=JSON.parse(e.data)}catch(_){chatIssue('data');return}
-   if(!d||typeof d.type!=='string'||(d.type==='init'&&d.messages!=null&&!Array.isArray(d.messages))||(d.type==='message'&&!d.message?.id)||(d.type==='ack'&&!Array.isArray(d.messages))){chatIssue('data');return}
-   if(d.type==='init'){chatOK('link','sync','server','data');if(refreshBtn)refreshBtn.classList.remove('is-refreshing');messagesEl.innerHTML='';seen.clear();unreadCount=0;suppressChatNotifications=true;try{let cached=[];try{cached=await e2eeDbGetEncryptedHistory()}catch(err){setStatus('خواندن حافظه محلی پیام‌های رمز‌شده ناموفق بود: '+String(err.message||err),false)}const merged=new Map();for(const m of cached)if(m&&m.id&&!hiddenIds.includes(String(m.id)))merged.set(String(m.id),m);for(const m of (d.messages||[]))if(m&&m.id&&!hiddenIds.includes(String(m.id)))merged.set(String(m.id),m);const history=Array.from(merged.values()).sort((a,b)=>(Number(a.ts)||0)-(Number(b.ts)||0)||String(a.id).localeCompare(String(b.id))).slice(-MAX_ENCRYPTED_HISTORY);for(const m of history)await renderMessage(m)}finally{suppressChatNotifications=false}await restoreEncryptedOutbox();showUnread();updatePresence(d,'cloudflare');if(!messagesEl.children.length)messagesEl.innerHTML='<div id="cscChatEmpty">هنوز پیامی ارسال نشده است. اولین پیام را شما بنویسید.</div>';connectionReady=true;updateQueueStatus();pumpOutbox()}else if(d.type==='ack')await handleAck(d.messages);else if(d.type==='messageError')await handleMessageError(d);else if(d.type==='message'){const m=d.message;if(m&&m.clientId===clientId&&m.clientMessageId){const id=String(m.clientMessageId),wasPending=outbox.some(x=>x.clientMessageId===id);if(wasPending){chatOK('send');outbox=outbox.filter(x=>x.clientMessageId!==id);await persistOutbox();removePendingMessage(id);settleBatchIfDone()}}await renderMessage(m)}else if(d.type==='deleted'||d.type==='messageDeleted'){chatOK('delete');hideMessage(d.id||d.messageId);setStatus('پیام برای همه کاربران حذف شد.',connected)}else if(d.type==='deleteError'||d.type==='error'){chatIssue(d.type==='deleteError'?'delete':'server');setStatus(String(d.message||'درخواست حذف توسط سرور پذیرفته نشد.'),connected)}else if(d.type==='presence')updatePresence(d,'cloudflare');else if(d.type==='notice')setStatus(String(d.message||'پیام‌رسان اطلاعیه‌ای ارسال کرد.'),connected)};
-  ws.onerror=()=>{if(socket===ws){if(!chatLeaving)chatIssue('link');if(refreshBtn)refreshBtn.classList.remove('is-refreshing');setStatus('خطا در اتصال پیام‌رسان؛ پیام‌های رمز‌شده در صف محفوظ‌اند.',false)}};
-  ws.onclose=()=>{if(socket!==ws)return;if(!chatLeaving)chatIssue('link');chatOK('sync');socket=null;connectionReady=false;if(refreshBtn)refreshBtn.classList.remove('is-refreshing');clearAckTimer();inFlightBatch=null;setStatus('ارتباط قطع شد؛ پیام‌های رمز‌شده در صف محفوظ‌اند و اتصال مجدد انجام می‌شود…',false);updatePresence({online:0,users:[]},'cloudflare');if(presenceEl)presenceEl.setAttribute('aria-label','در حال اتصال مجدد به پیام‌رسان');scheduleReconnect()}}
- 
- async function sendArvanBatch(batch,payload){if(inFlightBatch)return;inFlightBatch=batch.map(x=>x.clientMessageId);setStatus('در حال ارسال پیام رمز‌شده از طریق Arvan Edge…',true);try{const response=await fetch(ARVAN_BASE+'/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});let data={};try{data=await response.json()}catch(_){}if(!response.ok)throw new Error(data.error||('HTTP '+response.status));if(data.type!=='accepted')throw new Error(data.error||'پاسخ نامعتبر از سرور');await handleAck(data.messages||[]);setStatus('پیام رمز‌شده ارسال شد؛ نسخه رمز‌شده در حافظه همین دستگاه نیز نگهداری می‌شود.',true)}catch(err){inFlightBatch=null;setStatus('ارسال از Arvan ناموفق بود: '+String(err.message||err)+'؛ پیام رمز‌شده در صف محفوظ است.',false);if(arvanController){arvanController.abort();arvanController=null}connectionReady=false;scheduleReconnect()}}
- async function connectArvan(){if(!chatCryptoKey){setStatus('برای اتصال، ابتدا کلید رمزنگاری گروه را فعال کنید.',false);return}if(arvanController)return;const controller=new AbortController();let connectTimedOut=false,streamIdleTimedOut=false,connectWatchdog=null,streamWatchdog=null;arvanController=controller;socket={readyState:1,close:()=>controller.abort()};connectionReady=false;connectWatchdog=setTimeout(()=>{connectTimedOut=true;controller.abort()},15000);const nick=(nameEl.value.trim()||'Trader').slice(0,24);safeStore.set('csc_chat_name',nick);const device=detectOwnDevice(),net=navigator.connection||navigator.mozConnection||navigator.webkitConnection;const presenceQuery=new URLSearchParams({client:clientId,name:nick,device:device.device,os:device.os,browser:device.browser,network:'Arvan · '+String(net?.type||net?.effectiveType||'شبکه نامشخص')});try{if(controller.signal.aborted)return;const response=await fetch(ARVAN_BASE+'/events?'+presenceQuery.toString(),{method:'GET',headers:{'Accept':'text/event-stream'},cache:'no-store',signal:controller.signal});if(connectWatchdog){clearTimeout(connectWatchdog);connectWatchdog=null}if(!response.ok)throw new Error(response.status===401?'توکن نامعتبر است (401)':('HTTP '+response.status));if(!response.body)throw new Error('مرورگر از دریافت جریانی پشتیبانی نمی‌کند');retryDelay=1200;ownConnectedAt=Date.now();setStatus('اتصال به Arvan برقرار شد؛ در انتظار رویدادهای پیام…',true);if(presenceEl)presenceEl.title='کاربران آنلاین — Arvan Edge';const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',eventName='message',dataLines=[];const armStreamWatchdog=()=>{if(streamWatchdog)clearTimeout(streamWatchdog);streamWatchdog=setTimeout(()=>{streamIdleTimedOut=true;controller.abort();try{reader.cancel()}catch(_){}},90000)};armStreamWatchdog();const dispatch=async()=>{if(!dataLines.length)return;const raw=dataLines.join('\n');dataLines=[];if(selectedServer!=='arvan'||arvanController!==controller)return;let d;try{d=JSON.parse(raw)}catch(_){return}if(eventName==='ready'){if(selectedServer!=='arvan'||arvanController!==controller)return;if(refreshBtn)refreshBtn.classList.remove('is-refreshing');connected=true;updatePresence(d,'arvan');await restoreEncryptedHistory();await restoreEncryptedOutbox();if(!messagesEl.querySelector('.csc-msg'))messagesEl.innerHTML='<div id="cscChatEmpty">اتصال برقرار شد؛ هنوز پیامی در حافظه این دستگاه یا جریان زنده وجود ندارد.</div>';connectionReady=true;updateQueueStatus();pumpOutbox();return}if(eventName==='presence'||d.type==='presence'){updatePresence(d,'arvan');return}if(d.type==='message'&&d.message){const m=d.message;if(m.clientId===clientId&&m.clientMessageId){const id=String(m.clientMessageId);if(outbox.some(x=>x.clientMessageId===id)){const previous=outbox;outbox=outbox.filter(x=>x.clientMessageId!==id);if(!await persistOutbox())outbox=previous;else removePendingMessage(id);settleBatchIfDone()}}await renderMessage(m)}else if(eventName==='gap'){setStatus('جریان پیام Arvan قطع شد؛ اتصال مجدد انجام می‌شود.',false);controller.abort()}};while(!controller.signal.aborted){const part=await reader.read();if(part.done)break;armStreamWatchdog();buffer+=decoder.decode(part.value,{stream:true});let nl;while((nl=buffer.indexOf('\n'))>=0){let line=buffer.slice(0,nl).replace(/\r$/,'');buffer=buffer.slice(nl+1);if(!line){await dispatch();eventName='message';continue}if(line.startsWith('event:'))eventName=line.slice(6).trim();else if(line.startsWith('data:'))dataLines.push(line.slice(5).trimStart())}}}catch(err){if(connectWatchdog){clearTimeout(connectWatchdog);connectWatchdog=null}if(!controller.signal.aborted||connectTimedOut||streamIdleTimedOut){connected=false;setStatus('اتصال Arvan ناموفق بود: '+(connectTimedOut?'مهلت برقراری اتصال تمام شد':streamIdleTimedOut?'جریان داده برای مدت طولانی بی‌پاسخ ماند':String(err.message||err)),false);updatePresence({online:0,users:[]},'arvan')}}finally{if(connectWatchdog)clearTimeout(connectWatchdog);if(streamWatchdog)clearTimeout(streamWatchdog);if(arvanController===controller){arvanController=null;socket=null;connected=false;connectionReady=false;updatePresence({online:0,users:[]},'arvan');if(!controller.signal.aborted||connectTimedOut||streamIdleTimedOut){setStatus('ارتباط Arvan قطع شد؛ تلاش مجدد…',false);scheduleReconnect()}}}}
-function scheduleReconnect(){if(retryTimer)return;retryTimer=setTimeout(()=>{retryTimer=null;retryDelay=Math.min(30000,Math.round(retryDelay*1.6));connect()},retryDelay)}
+ function pumpOutbox(){syncSelectedSendTransport();if(!connectionReady||!socket||(selectedServer==='cloudflare'&&socket.readyState!==WebSocket.OPEN)||inFlightBatch||!outbox.length)return;if(outbox.some(x=>x.keyValid===false)){setStatus('یک یا چند پیام صف با کلید فعلی رمزگشایی نمی‌شوند؛ کلید گروه را بررسی کنید.',false);return}const batch=outbox.slice(0,MAX_BATCH);const payload={type:'messages',clientId,messages:batch.map(x=>({clientMessageId:x.clientMessageId,name:x.name,text:x.text}))};if(selectedServer==='arvan'){sendArvanBatch(batch,payload);return}try{socket.send(JSON.stringify(payload));inFlightBatch=batch.map(x=>x.clientMessageId);clearAckTimer();ackTimer=setTimeout(()=>{if(!inFlightBatch)return;chatIssue('ack');inFlightBatch=null;ackTimer=null;connectionReady=false;setStatus('تأیید سرور دیر رسید؛ ارسال امن دوباره تلاش می‌شود…',false);try{socket.close(4000,'ack timeout')}catch(_){scheduleReconnect()}},ACK_TIMEOUT_MS);setStatus('در حال ارسال '+outbox.length+' پیام رمز‌شده از طریق Cloudflare…',true)}catch(_){chatIssue('send');inFlightBatch=null;setStatus('ارسال موقتاً ناموفق بود؛ پیام‌های رمز‌شده در صف محفوظ‌اند.',false);try{socket.close()}catch(_){scheduleReconnect()}}}
+ function connectCloudflareReceiver(){if(!chatCryptoKey)return;if(cloudflareSocket&&[WebSocket.OPEN,WebSocket.CONNECTING].includes(cloudflareSocket.readyState))return;if(!/^wss:\/\//.test(CHAT_WS_URL)||CHAT_WS_URL.includes('YOUR-CHAT-WORKER')){chatIssue('link');if(selectedServer==='cloudflare')setStatus('سرور Cloudflare پیام‌رسان پیکربندی نشده است.',false);return}const nick=(nameEl.value.trim()||'Trader').slice(0,24);safeStore.set('csc_chat_name',nick);ownDeviceInfo=detectOwnDevice();const net=navigator.connection||navigator.mozConnection||navigator.webkitConnection;const networkLabel='WSS · '+String(net?.type||net?.effectiveType||'شبکه نامشخص');let ws;try{const presenceQuery=new URLSearchParams({name:nick,client:clientId,device:ownDeviceInfo.device,os:ownDeviceInfo.os,browser:ownDeviceInfo.browser,network:networkLabel});ws=new WebSocket(CHAT_WS_URL+'?'+presenceQuery.toString())}catch(error){chatIssue('link');console.warn('SHADI Cloudflare receiver creation failed:',error);scheduleReconnect();return}cloudflareSocket=ws;cloudflareReady=false;syncSelectedSendTransport();setTimeout(()=>{if(cloudflareSocket===ws&&!cloudflareReady&&!chatLeaving){chatIssue('sync');if(selectedServer==='cloudflare')setStatus('اتصال Cloudflare برقرار شد اما همگام‌سازی تاریخچه هنوز انجام نشده است.',false)}},20000);ws.onopen=()=>{if(cloudflareSocket!==ws)return;ownConnectedAt=Date.now();ownDeviceInfo=detectOwnDevice();retryDelay=1200;if(selectedServer==='cloudflare')setStatus('اتصال Cloudflare برقرار شد؛ در حال همگام‌سازی پیام‌های رمز‌شده…',false)};ws.onmessage=async e=>{if(cloudflareSocket!==ws)return;let d;try{d=JSON.parse(e.data)}catch(_){chatIssue('data');return}if(!d||typeof d.type!=='string'||(d.type==='init'&&d.messages!=null&&!Array.isArray(d.messages))||(d.type==='message'&&!d.message?.id)||(d.type==='ack'&&!Array.isArray(d.messages))){chatIssue('data');return}if(d.type==='init'){chatOK('link','sync','server','data');cloudflareReady=true;syncSelectedSendTransport();if(refreshBtn&&selectedServer==='cloudflare')refreshBtn.classList.remove('is-refreshing');const previousSuppress=suppressChatNotifications;suppressChatNotifications=true;try{let cached=[];try{cached=await e2eeDbGetEncryptedHistory()}catch(err){if(selectedServer==='cloudflare')setStatus('خواندن حافظه محلی پیام‌های رمز‌شده ناموفق بود: '+String(err.message||err),false)}const merged=new Map();for(const m of cached)if(m&&m.id&&!hiddenIds.includes(String(m.id)))merged.set(String(m.id),m);for(const m of (d.messages||[]))if(m&&m.id&&!hiddenIds.includes(String(m.id)))merged.set(String(m.id),m);const history=Array.from(merged.values()).sort((a,b)=>(Number(a.ts)||0)-(Number(b.ts)||0)||String(a.id).localeCompare(String(b.id))).slice(-MAX_ENCRYPTED_HISTORY);for(const m of history)await renderMessage(m)}finally{suppressChatNotifications=previousSuppress}await restoreEncryptedOutbox();showUnread();updatePresence(d,'cloudflare');if(!messagesEl.querySelector('.csc-msg')&&!messagesEl.querySelector('.csc-msg-pending'))messagesEl.innerHTML='<div id="cscChatEmpty">هنوز پیامی ارسال نشده است.</div>';syncSelectedSendTransport();if(selectedServer==='cloudflare'){updateQueueStatus();pumpOutbox()}}else if(d.type==='ack')await handleAck(d.messages);else if(d.type==='messageError')await handleMessageError(d);else if(d.type==='message'){const m=d.message;if(m&&m.clientId===clientId&&m.clientMessageId){const id=String(m.clientMessageId),wasPending=outbox.some(x=>x.clientMessageId===id);if(wasPending){chatOK('send');outbox=outbox.filter(x=>x.clientMessageId!==id);await persistOutbox();removePendingMessage(id);settleBatchIfDone()}}await renderMessage(m)}else if(d.type==='deleted'||d.type==='messageDeleted'){chatOK('delete');hideMessage(d.id||d.messageId);if(selectedServer==='cloudflare')setStatus('پیام برای همه کاربران حذف شد.',connectionReady)}else if(d.type==='deleteError'||d.type==='error'){chatIssue(d.type==='deleteError'?'delete':'server');if(selectedServer==='cloudflare')setStatus(String(d.message||'درخواست حذف توسط سرور پذیرفته نشد.'),connectionReady)}else if(d.type==='presence')updatePresence(d,'cloudflare');else if(d.type==='notice'&&selectedServer==='cloudflare')setStatus(String(d.message||'پیام‌رسان اطلاعیه‌ای ارسال کرد.'),connectionReady)};ws.onerror=()=>{if(cloudflareSocket===ws){if(!chatLeaving)chatIssue('link');if(refreshBtn&&selectedServer==='cloudflare')refreshBtn.classList.remove('is-refreshing');if(selectedServer==='cloudflare')setStatus('خطا در اتصال Cloudflare؛ دریافت Arvan مستقل ادامه دارد.',false)}};ws.onclose=()=>{if(cloudflareSocket!==ws)return;cloudflareSocket=null;cloudflareReady=false;syncSelectedSendTransport();if(!chatLeaving)chatIssue('link');chatOK('sync');if(refreshBtn&&selectedServer==='cloudflare')refreshBtn.classList.remove('is-refreshing');if(selectedServer==='cloudflare'){clearAckTimer();inFlightBatch=null;setStatus('ارتباط Cloudflare قطع شد؛ دریافت Arvan ادامه دارد و Cloudflare دوباره متصل می‌شود…',false);updatePresence({online:0,users:[]},'cloudflare');if(presenceEl)presenceEl.setAttribute('aria-label','در حال اتصال مجدد به Cloudflare')}scheduleReconnect()}}
+ async function sendArvanBatch(batch,payload){
+  if(inFlightBatch)return;
+  inFlightBatch=batch.map(x=>x.clientMessageId);
+  setStatus('در حال ارسال پیام رمز‌شده از طریق Arvan Edge…',true);
+  try{
+   let data={},status=0;
+   const bridge=window.AndroidNotifications;
+   if(bridge&&typeof bridge.postArvanMessages==='function'){
+    let envelope={};
+    try{envelope=JSON.parse(String(bridge.postArvanMessages(JSON.stringify(payload))||'{}'))}
+    catch(error){throw new Error('پل بومی آروان پاسخ قابل‌خواندن نداد: '+String(error.message||error))}
+    status=Number(envelope.status)||0;
+    if(envelope.error)throw new Error(String(envelope.error));
+    try{data=JSON.parse(String(envelope.body||'{}'))}catch(_){throw new Error('پاسخ Worker آروان JSON معتبر نیست.')}
+   }else{
+    const response=await fetch(ARVAN_BASE+'/send',{method:'POST',mode:'cors',credentials:'omit',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(payload),cache:'no-store'});
+    status=response.status;
+    try{data=await response.json()}catch(_){data={}}
+   }
+   if(status<200||status>=300)throw new Error(data.error||('HTTP '+status));
+   if(data.type!=='accepted')throw new Error(data.error||'پاسخ نامعتبر از سرور');
+   await handleAck(data.messages||[]);
+   setStatus('پیام رمز‌شده از طریق Arvan ارسال شد؛ دریافت هر دو سرور مستقل ادامه دارد.',true);
+  }catch(err){
+   inFlightBatch=null;
+   setStatus('ارسال از Arvan ناموفق بود: '+String(err.message||err)+'؛ پیام رمز‌شده در صف محفوظ است.',false);
+   console.warn('SHADI Arvan send failed:',err);
+   scheduleReconnect();
+  }
+ }
+ function parseArvanEvent(raw){try{return JSON.parse(String(raw||''))}catch(_){return null}}
+ async function handleArvanReady(data){
+  if(!data||typeof data!=='object')return;
+  arvanReady=true;
+  retryDelay=1200;
+  if(arvanController&&arvanController.handshakeTimer){clearTimeout(arvanController.handshakeTimer);arvanController.handshakeTimer=null}
+  syncSelectedSendTransport();
+  if(refreshBtn&&selectedServer==='arvan')refreshBtn.classList.remove('is-refreshing');
+  if(selectedServer==='arvan'){
+   updatePresence(data,'arvan');
+   setStatus('اتصال Arvan از طریق SSE برقرار است؛ دریافت Cloudflare هم فعال است.',true);
+  }
+  const previousSuppress=suppressChatNotifications;
+  suppressChatNotifications=true;
+  try{
+   for(const historical of (Array.isArray(data.messages)?data.messages:[])){
+    if(!historical||!historical.id||typeof historical.text!=='string'||!historical.text.startsWith(E2EE_PREFIX)||hiddenIds.includes(String(historical.id)))continue;
+    await persistEncryptedHistory(historical);
+    await renderMessage(historical,true);
+   }
+   await restoreEncryptedHistory();
+  }finally{suppressChatNotifications=previousSuppress}
+  await restoreEncryptedOutbox();
+  if(!messagesEl.querySelector('.csc-msg')&&!messagesEl.querySelector('.csc-msg-pending'))
+   messagesEl.innerHTML='<div id="cscChatEmpty">اتصال برقرار شد؛ هنوز پیامی در تاریخچه نیست.</div>';
+  syncSelectedSendTransport();
+  if(selectedServer==='arvan'){updateQueueStatus();pumpOutbox()}
+ }
+ async function handleArvanMessageData(data){
+  if(!data||typeof data!=='object')return;
+  if(data.type==='message'&&data.message){
+   const m=data.message;
+   if(m.clientId===clientId&&m.clientMessageId){
+    const id=String(m.clientMessageId);
+    if(outbox.some(x=>x.clientMessageId===id)){
+     const previous=outbox;
+     outbox=outbox.filter(x=>x.clientMessageId!==id);
+     if(!await persistOutbox())outbox=previous;
+     else removePendingMessage(id);
+     settleBatchIfDone();
+    }
+   }
+   await renderMessage(m);
+  }else if(data.type==='deleted'||data.type==='messageDeleted'){
+   hideMessage(data.id||data.messageId);
+  }else if(data.type==='deleteError'||data.type==='error'){
+   chatIssue(data.type==='deleteError'?'delete':'server');
+   if(selectedServer==='arvan')setStatus(String(data.message||'خطای ارتباط با Arvan رخ داد.'),connectionReady);
+  }
+ }
+ function connectArvan(){
+  if(!chatCryptoKey||arvanController)return;
+  if(window.__rahNetworkGateIsOpen===false)return;
+
+  // Packaged Android WebView uses the native HttpURLConnection SSE reader.
+  // It avoids Android WebView EventSource/CORS quirks; the same durable inbox
+  // is already polled by syncNativePendingChatMessages() for live chat display.
+  const bridge=window.AndroidNotifications;
+  if(bridge&&typeof bridge.getChatReceiverStatus==='function'&&typeof bridge.getPendingChatMessages==='function'){
+   const state={native:true,statusTimer:null,abort:null};
+   state.abort=()=>{if(state.statusTimer){clearInterval(state.statusTimer);state.statusTimer=null}};
+   arvanController=state;
+   arvanReady=false;
+   syncSelectedSendTransport();
+   let firstStatus=true;
+   const readNativeStatus=()=>{
+    if(arvanController!==state)return;
+    try{
+     const raw=bridge.getChatReceiverStatus();
+     const status=JSON.parse(String(raw||'{}'));
+     const wasReady=arvanReady;
+     arvanReady=status.arvanConnected===true;
+     if(status.arvanPresence&&typeof status.arvanPresence==='object')updatePresence(status.arvanPresence,'arvan');
+     syncSelectedSendTransport();
+     if(arvanReady&&!wasReady){
+      retryDelay=1200;
+      if(selectedServer==='arvan')setStatus('اتصال بومی WebView به Worker آروان برقرار شد؛ دریافت SSE فعال است.',true);
+      updateQueueStatus();
+      pumpOutbox();
+     }else if(!arvanReady&&wasReady){
+      if(selectedServer==='arvan')setStatus('اتصال SSE آروان قطع شد؛ سرویس اندروید در حال اتصال مجدد است.',false);
+     }else if(!arvanReady&&selectedServer==='arvan'&&String(status.arvanError||'').trim()&&state.lastError!==String(status.arvanError)){
+      state.lastError=String(status.arvanError);
+      setStatus('اتصال بومی به Worker آروان ناموفق بود: '+state.lastError,false);
+     }else if(firstStatus&&!arvanReady&&selectedServer==='arvan'){
+      setStatus('در حال اتصال بومی WebView به Worker آروان از طریق SSE…',false);
+     }
+     if(arvanReady)state.lastError='';
+     firstStatus=false;
+    }catch(error){
+     arvanReady=false;syncSelectedSendTransport();
+     if(selectedServer==='arvan')setStatus('خواندن وضعیت اتصال بومی آروان ناموفق بود: '+String(error.message||error),false);
+     console.warn('SHADI native Arvan status failed:',error);
+    }
+   };
+   // getChatReceiverStatus() starts NativeChatMonitor before reporting status.
+   readNativeStatus();
+   state.statusTimer=setInterval(readNativeStatus,1200);
+   return;
+  }
+
+  // Regular desktop/mobile browsers use the Worker SSE endpoint directly.
+  const nick=(nameEl.value.trim()||'Trader').slice(0,24);
+  safeStore.set('csc_chat_name',nick);
+  const device=detectOwnDevice(),net=navigator.connection||navigator.mozConnection||navigator.webkitConnection;
+  const query=new URLSearchParams({
+   client:clientId,name:nick,device:device.device,os:device.os,browser:device.browser,
+   network:'WebView · '+String(net?.type||net?.effectiveType||'network-unknown'),
+   _shadi_probe:String(Date.now())
+  });
+  const state={source:null,handshakeTimer:null,abort:null};
+  state.abort=()=>{
+   if(state.handshakeTimer){clearTimeout(state.handshakeTimer);state.handshakeTimer=null}
+   try{if(state.source)state.source.close()}catch(_){}
+  };
+  arvanController=state;
+  arvanReady=false;
+  syncSelectedSendTransport();
+  if(selectedServer==='arvan')setStatus('در حال اتصال به Worker آروان از طریق SSE…',false);
+  state.handshakeTimer=setTimeout(()=>{
+   if(arvanController!==state||arvanReady)return;
+   state.abort();arvanController=null;arvanReady=false;syncSelectedSendTransport();
+   if(selectedServer==='arvan')setStatus('Worker آروان در مهلت مقرر رویداد ready نفرستاد؛ دامنه و وضعیت Worker را بررسی کنید.',false);
+   scheduleReconnect();
+  },20000);
+  try{
+   if(typeof EventSource!=='function')throw new Error('EventSource در این مرورگر در دسترس نیست.');
+   const source=new EventSource(ARVAN_BASE+'/events?'+query.toString(),{withCredentials:false});
+   state.source=source;
+   source.addEventListener('ready',async event=>{
+    if(arvanController!==state)return;
+    const data=parseArvanEvent(event.data);
+    if(!data){if(selectedServer==='arvan')setStatus('پاسخ ready آروان JSON معتبر نیست.',false);return}
+    await handleArvanReady(data);
+   });
+   source.addEventListener('presence',event=>{
+    if(arvanController!==state)return;
+    const data=parseArvanEvent(event.data);
+    if(data)updatePresence(data,'arvan');
+   });
+   source.addEventListener('gap',()=>{
+    if(arvanController!==state)return;
+    state.abort();arvanController=null;arvanReady=false;syncSelectedSendTransport();
+    if(selectedServer==='arvan')setStatus('جریان پیام آروان وقفه داشت؛ اتصال مجدد انجام می‌شود.',false);
+    scheduleReconnect();
+   });
+   source.onmessage=async event=>{
+    if(arvanController!==state)return;
+    const data=parseArvanEvent(event.data);
+    if(data)await handleArvanMessageData(data);
+   };
+   source.onopen=()=>{
+    if(arvanController!==state)return;
+    if(selectedServer==='arvan'&&!arvanReady)setStatus('کانال SSE آروان باز شد؛ در انتظار رویداد ready…',false);
+   };
+   source.onerror=()=>{
+    if(arvanController!==state)return;
+    arvanReady=false;syncSelectedSendTransport();
+    if(selectedServer==='arvan')setStatus(source.readyState===EventSource.CLOSED?
+     'ارتباط SSE آروان بسته شد؛ تلاش مجدد انجام می‌شود…':'ارتباط SSE آروان ناپایدار است؛ اتصال مجدد خودکار ادامه دارد…',false);
+    if(source.readyState===EventSource.CLOSED){
+     state.abort();arvanController=null;scheduleReconnect();
+    }
+   };
+  }catch(error){
+   const message=String(error&&error.message||error);
+   state.abort();arvanController=null;arvanReady=false;syncSelectedSendTransport();
+   if(selectedServer==='arvan')setStatus('اتصال به Worker آروان ناموفق بود: '+message,false);
+   console.warn('SHADI Arvan EventSource connection failed:',error);
+   scheduleReconnect();
+  }
+ }
+ function connect(){if(!chatCryptoKey){setStatus('برای اتصال، ابتدا کلید رمزنگاری گروه را فعال کنید.',false);return}connectCloudflareReceiver();connectArvan();syncSelectedSendTransport()}
+ function scheduleReconnect(){if(retryTimer)return;retryTimer=setTimeout(()=>{retryTimer=null;retryDelay=Math.min(30000,Math.round(retryDelay*1.6));connect()},retryDelay)}
  async function send(){if(sendInProgress)return;const text=inputEl.value.trim();if(!text)return;sendInProgress=true;if(!await ensureEncryptionReady(true)){sendInProgress=false;return}const name=(nameEl.value.trim()||'Trader').slice(0,24);if(outbox.length>=MAX_OUTBOX){chatIssue('queue');setStatus('صف ارسال پر است؛ پس از ارسال پیام‌های قبلی دوباره تلاش کنید.',connected);sendInProgress=false;return}try{const item={clientMessageId:makeMessageId(),name,text:await e2eeEncrypt(text.slice(0,1000)),preview:text.slice(0,1000),createdAt:Date.now(),keyValid:true};chatOK('crypto');outbox.push(item);if(!await persistOutbox()){outbox.pop();checkQueue();setStatus('ذخیره پیام رمز‌شده در دستگاه ناموفق بود؛ متن از کادر پاک نشد.',connected);return}safeStore.set('csc_chat_name',name);renderPendingMessage(item);inputEl.value='';inputEl.style.height='40px';inputEl.focus();updateQueueStatus();connect();pumpOutbox()}catch(err){chatIssue('crypto');setStatus('رمزنگاری پیام ناموفق بود: '+String(err.message||err),false)}finally{sendInProgress=false}}
- async function open(){requestChatNotificationPermission();overlay.classList.add('open');overlay.setAttribute('aria-hidden','false');setNativeChatOpen(true);markRead();if(!await ensureEncryptionReady(true))return;await restoreEncryptedHistory();await syncNativePendingChatMessages();connect();setTimeout(()=>inputEl.focus(),80)}
+ async function open(){requestChatNotificationPermission();overlay.classList.add('open');overlay.setAttribute('aria-hidden','false');setNativeChatOpen(true);markRead();if(!await ensureEncryptionReady(true))return;await restoreEncryptedHistory();await syncNativePendingChatMessages();try{if(window.AndroidNotifications&&typeof window.AndroidNotifications.getChatReceiverStatus==='function')window.AndroidNotifications.getChatReceiverStatus()}catch(_){}connect();setTimeout(()=>inputEl.focus(),80)}
  function close(){closeOnlinePanel();overlay.classList.remove('open');overlay.setAttribute('aria-hidden','true');setNativeChatOpen(false);if(openBtn&&typeof openBtn.focus==='function')openBtn.focus()}
- function refreshChat(){if(refreshBtn)refreshBtn.classList.add('is-refreshing');setStatus('در حال دریافت دوباره پیام‌های رمزنگاری‌شده…',false);if(retryTimer){clearTimeout(retryTimer);retryTimer=null}clearAckTimer();inFlightBatch=null;connectionReady=false;const old=socket;socket=null;if(arvanController){arvanController.abort();arvanController=null}if(old){try{old.close(4001,'manual chat refresh')}catch(_){}}setTimeout(()=>{if(chatCryptoKey)connect();else if(refreshBtn)refreshBtn.classList.remove('is-refreshing')},180)}
+ function refreshChat(){if(refreshBtn)refreshBtn.classList.add('is-refreshing');setStatus('در حال دریافت پیام‌ها از هر دو سرور…',false);clearAckTimer();inFlightBatch=null;stopChatReceivers();seen.clear();messagesEl.innerHTML='<div id="cscChatEmpty">در حال همگام‌سازی پیام‌های رمز‌شده…</div>';setTimeout(()=>{if(chatCryptoKey)connect();else if(refreshBtn)refreshBtn.classList.remove('is-refreshing')},180)}
  // Keep the original draggable and resizable floating chat panel.
  const PANEL_GEOMETRY_KEY='shadi_chat_panel_geometry_v1';const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
  function viewport(){const mobile=matchMedia('(max-width: 600px)').matches;let safeTop=0;try{const probe=document.createElement('div');probe.style.cssText='position:fixed;top:env(safe-area-inset-top);visibility:hidden;pointer-events:none';document.body.appendChild(probe);safeTop=parseFloat(getComputedStyle(probe).top)||0;probe.remove()}catch(_){}const topGap=mobile?Math.max(30,safeTop+12):8;return {w:Math.max(280,document.documentElement.clientWidth||innerWidth),h:Math.max(300,document.documentElement.clientHeight||innerHeight),top:topGap}}
@@ -27769,7 +27966,7 @@ function scheduleReconnect(){if(retryTimer)return;retryTimer=setTimeout(()=>{ret
  emojiBtn?.addEventListener('click',()=>{if(!emojiPicker)return;const opening=emojiPicker.hidden;emojiPicker.hidden=!opening;emojiBtn.setAttribute('aria-expanded',String(opening))});
  emojiPicker?.addEventListener('click',e=>{const btn=e.target.closest('button[data-emoji-index]');if(!btn)return;const emoji=emojiChoices[Number(btn.dataset.emojiIndex)];if(!emoji)return;const start=inputEl.selectionStart??inputEl.value.length,end=inputEl.selectionEnd??start;inputEl.value=inputEl.value.slice(0,start)+emoji+inputEl.value.slice(end);inputEl.focus();const pos=start+emoji.length;inputEl.setSelectionRange(pos,pos);inputEl.dispatchEvent(new Event('input',{bubbles:true}));emojiPicker.hidden=true;emojiBtn?.setAttribute('aria-expanded','false')});
  document.addEventListener('click',e=>{if(emojiPicker&&!emojiPicker.hidden&&!emojiPicker.contains(e.target)&&e.target!==emojiBtn){emojiPicker.hidden=true;emojiBtn?.setAttribute('aria-expanded','false')}});
- nameEl.addEventListener('change',()=>{nameEl.value=nameEl.value.trim().slice(0,24);safeStore.set('csc_chat_name',nameEl.value);syncChatNameField();if(socket){const old=socket;socket=null;connectionReady=false;clearAckTimer();inFlightBatch=null;try{old.close(1000,'nickname changed')}catch(_){}if(chatCryptoKey)connect()}});
+ nameEl.addEventListener('change',()=>{nameEl.value=nameEl.value.trim().slice(0,24);safeStore.set('csc_chat_name',nameEl.value);syncChatNameField();clearAckTimer();inFlightBatch=null;stopChatReceivers();if(chatCryptoKey)connect()});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(e2eeModal&&!e2eeModal.hidden){e2eeHide();return}if(onlineModal&&!onlineModal.hidden){closeOnlinePanel();return}if(overlay.classList.contains('open'))close()}});
  // Once the dashboard's local PIN gate opens, background chat may connect for unread alerts.
  async function backgroundConnect(){if(!window.__rahNetworkGateIsOpen)return;if(await ensureEncryptionReady(false)){await restoreEncryptedHistory();await syncNativePendingChatMessages();connect()}}
