@@ -1,4 +1,4 @@
-const CACHE_NAME = "financial-dashboard-v28";
+const CACHE_NAME = "financial-dashboard-v29";
 
 const STATIC_FILES = [
 
@@ -183,6 +183,19 @@ self.addEventListener(
             request.url
 
         );
+
+        // Live streams (SSE) and chat endpoints must never pass through the
+        // cache: cache.put() would wait forever for a body that never ends.
+        const accept = request.headers.get("accept") || "";
+        if (
+            accept.includes("text/event-stream")
+            || url.pathname === "/events"
+            || url.pathname === "/send"
+            || url.hostname.endsWith("arvanedge.ir")
+        ) {
+            return; // no respondWith: browser handles it directly
+        }
+
 
 
 
