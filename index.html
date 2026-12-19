@@ -24386,7 +24386,8 @@ function syncLivePriceLine(`)
   .replace("const t=Math.floor((startMs>1e12?startMs/1000:startMs)/60)*60,interval=currentTF==='D'?86400", "const t=Math.floor((startMs>1e12?startMs/1000:startMs)/60)*60;if(!String(RAHDATA_SYMBOL_KEY||'').startsWith('global:tse:'))rahStoreOhlcBars([{time:t,open:o,high:h,low:l,close:c}]);const interval=currentTF==='D'?86400")
   .replace("rightOffset:8,barSpacing:7", "rightOffset:5,barSpacing:7")
   .replace('</head>','<style>#rahdataSymbolPicker{display:none;position:fixed;z-index:10000;top:48px;left:8px;right:8px;width:auto;max-width:none;max-height:54px;overflow-x:auto;overflow-y:hidden;padding:6px 8px;border:1px solid #3a4252;border-radius:8px;background:#131722;box-shadow:0 8px 28px #000b;gap:6px;align-items:center;flex-direction:row;flex-wrap:nowrap;white-space:nowrap;scrollbar-width:none}#rahdataSymbolPicker::-webkit-scrollbar{display:none}#rahdataSymbolPicker.open{display:flex}#rahdataSymbolPicker .rahdata-picker-head{flex:0 0 auto;color:#93c5fd;font-weight:800;padding:4px 6px}#rahdataSymbolPicker button{flex:0 0 auto;min-width:0;height:30px;min-height:30px;max-height:30px;line-height:16px;text-align:center;white-space:nowrap;font-size:12px;padding:5px 10px}#rahdataSymbolPicker button.selected{border-color:#5794f7;background:#26354a;color:#fff;box-shadow:inset 0 0 0 1px #5794f7;font-weight:700}</style></head>');
- function addPagedChartDisplay(doc){return doc
+ function addPagedChartDisplay(doc){return rahTuneChart(rahPagedSource(doc))}
+ function rahPagedSource(doc){return doc
   .replace('function createMain(){', `let rahDisplayStart=0,rahDisplayChunk=0,rahDisplayLoading=false;
 let rahInitialFitKey='',rahInitialFitDone=false;let rahLoadRestorePending=true;function rahTryRestoreOnLoad(){if(!rahLoadRestorePending)return false;rahLoadRestorePending=false;try{if(!readChartView())return false;restoreChartView();return true}catch(e){return false}}
 const RAH_CHART_PERFORMANCE=(()=>{const ua=String(navigator.userAgent||''),mobile=/Android|iPhone|iPad|iPod/i.test(ua),cores=Math.max(0,Number(navigator.hardwareConcurrency)||0),memory=Math.max(0,Number(navigator.deviceMemory)||0),screenMin=Math.min(Number(window.screen?.width)||0,Number(window.screen?.height)||0),unknownSmallMobile=mobile&&(!cores||!memory)&&screenMin>0&&screenMin<=480,low=(cores>0&&cores<=4)||(memory>0&&memory<=3)||unknownSmallMobile,medium=!low&&(mobile||(cores>0&&cores<=6)||(memory>0&&memory<=4));return low?{initialBars:360,olderPageBars:300,indicatorIntervalMs:600}:medium?{initialBars:600,olderPageBars:500,indicatorIntervalMs:300}:{initialBars:1000,olderPageBars:900,indicatorIntervalMs:150}})();
@@ -24533,6 +24534,8 @@ function rahScheduleDisplayLoadOlder(delay=150){if(rahDisplayLoadOlderTimer)clea
 function rahDisplayWheelLoad(){rahScheduleDisplayLoadOlder()}
 let rahDisplayCacheReady=false,rahDisplayCacheLoading=false,rahDisplayCachePromise=null;
 function rahDisplayHydrateCacheOnly(){
+ // USD and coin use numericHistory, already restored by load().
+ if(typeof rahMergeOhlcCandles!=='function'){rahDisplayCacheReady=true;return Promise.resolve(false)}
  if(rahDisplayCacheReady)return Promise.resolve(false);
  if(rahDisplayCachePromise)return rahDisplayCachePromise;
  rahDisplayCacheLoading=true;
@@ -24613,6 +24616,141 @@ function createMain(){rahDisplayReset();`)
   .replace("const next=chart.timeScale().logicalToCoordinate(index+1);", "const next=chart.timeScale().logicalToCoordinate(index-rahDisplayStart+1);")
   
   .replace("const ts=chart.timeScale(),r=ts.getVisibleLogicalRange(),last=candles.length-1", "const ts=chart.timeScale(),r=ts.getVisibleLogicalRange(),last=candles.length-1-rahDisplayStart");
+ }
+ // Operate on the generated chart, after each market's OHLC and volume rules.
+ function rahTuneChart(doc){
+  if(!doc.includes('function rahReplaceMainSeriesData(')){
+   doc=doc.replace('allPoints=recovered;try{await persistDashboardFallbackHistory(db,recovered)',
+    'allPoints=recovered;raw=mergeChartPointSets(recovered,raw);buildCandles();update();$("status").textContent="Showing history · saving cache…";try{await persistDashboardFallbackHistory(db,recovered)');
+   doc=doc.replace('function syncLivePriceLine(',String.raw`function rahReplaceMainSeriesData(){
+ if(!mainSeries)return;
+ const ts=chart.timeScale(),range=ts.getVisibleRange(),spacing=ts.options().barSpacing;
+ rahDisplayReset();
+ if(range&&candles.length){
+  const anchor=candles.findIndex(c=>c.time>=range.from);
+  if(anchor>=0)rahDisplayStart=Math.min(rahDisplayStart,anchor);
+ }
+ mainSeries.setData(rahDisplayMainData());
+ if(range&&candles.length&&range.to>=candles[0].time&&range.from<=candles.at(-1).time){
+  ts.applyOptions({barSpacing:spacing});ts.setVisibleRange(range);
+ }
+ syncLivePriceLine();
+ if(typeof renderTradeMarkers==='function')renderTradeMarkers();
+}
+function syncLivePriceLine(`);
+  }
+  return doc
+   .replace('mid.forEach(x=>{let i=candles.findIndex(c=>c.time===x.time),v=candles.slice(i-n+1,i+1).map(c=>c.close),sd=Math.sqrt(v.reduce((a,z)=>a+(z-x.value)**2,0)/n);',
+    'mid.forEach((x,start)=>{let sum=0;for(let j=start;j<start+n;j++)sum+=(candles[j].close-x.value)**2;const sd=Math.sqrt(sum/n);')
+   // Finite windows only need the displayed page and their lookback. Stateful
+   // indicators retain the original history so panning cannot change values.
+   .replace(/function (sma|bb|cci|mfi)\([^)]*\)\{/g,'$&const candles=rahWindow(n);')
+   .replace('function stochastic(n=14,sm=3){','$&const candles=rahWindow(n+sm);')
+   .replace('function adx(n=14){let plus=','function adx(n=14){const candles=rahWindow(n);let plus=')
+   .replace('function freeKijun(period,upColor,downColor){','$&const candles=rahWindow(period);')
+   .replace(/function freeRollingMid\(period\)[^\n]+/,String.raw`function rahWindow(lookback){return candles.slice(Math.max(0,rahDisplayStart-lookback))}
+function freeRollingMid(period){
+ const candles=rahWindow(period);
+ // Monotone queues: each index enters and leaves at most once.
+ const high=[],low=[],out=[];let h=0,l=0;
+ for(let i=0;i<candles.length;i++){
+  while(h<high.length&&high[h]<=i-period)h++;
+  while(l<low.length&&low[l]<=i-period)l++;
+  while(high.length>h&&candles[high.at(-1)].high<=candles[i].high)high.pop();
+  while(low.length>l&&candles[low.at(-1)].low>=candles[i].low)low.pop();
+  high.push(i);low.push(i);
+  if(i>=period-1)out.push({time:candles[i].time,value:(candles[high[h]].high+candles[low[l]].low)/2});
+ }
+ return out;
+}`)
+   .replace('freeRollingMid(period).map(v=>{const c=candles.find(x=>x.time===v.time);','freeRollingMid(period).map((v,i)=>{const c=candles[i+period-1];')
+   .replace('const a=[],b=[];for(let j=i-p+1;j<=i;j++){a.push(close[j]-close[j-1]);b.push(close[j]-close[j-lag])}const variance=x=>{const m=x.reduce((s,v)=>s+v,0)/x.length;return x.reduce((s,v)=>s+(v-m)**2,0)/x.length};const vr=variance(a),vq=variance(b);',
+    'let ma=0,mb=0,vr=0,vq=0;for(let j=i-p+1;j<=i;j++){ma+=close[j]-close[j-1];mb+=close[j]-close[j-lag]}ma/=p;mb/=p;for(let j=i-p+1;j<=i;j++){vr+=(close[j]-close[j-1]-ma)**2;vq+=(close[j]-close[j-lag]-mb)**2}vr/=p;vq/=p;')
+   .replace(/function ichimoku\([^)]*\)\{/,'$&const base=Math.max(0,rahDisplayStart-Math.max(tenkanPeriod,kijunPeriod,spanBPeriod)-Number(displacement)),candles=rahWindow(rahDisplayStart-base);')
+   .replace('logical:i+shift,a:spanAValues','logical:base+i+shift,a:spanAValues')
+   .replace('time:timeForLogical(i+offset)','time:candles[i+offset]?.time??timeForLogical(base+i+offset-rahDisplayStart)')
+   .replace('time:timeForLogical(i-shift)','time:candles[i-shift].time')
+   .replace('for(let i=1;i<ichimokuCloudData.length;i++){',String.raw`const range=ts.getVisibleLogicalRange(),base=ichimokuCloudData[0].logical-rahDisplayStart;
+ const start=Math.max(1,Math.floor((range?.from??0)-base)),end=range?Math.ceil(range.to-base)+1:ichimokuCloudData.length;
+ for(let i=start;i<Math.min(end,ichimokuCloudData.length);i++){`)
+   .replace('ts.logicalToCoordinate(p.logical),x2=ts.logicalToCoordinate(q.logical)','ts.logicalToCoordinate(p.logical-rahDisplayStart),x2=ts.logicalToCoordinate(q.logical-rahDisplayStart)')
+   .replaceAll('for(const indicatorSeries of seriesList){if(indicatorSeries.__rahFullData)indicatorSeries.setData(rahDisplayFilter(indicatorSeries.__rahFullData))}', 'if(indicators.length)applyIndicators()')
+   .replace(/function addLine\(name,values[^\n]+\nfunction removeIndicatorSeries[^\n]+/,String.raw`const rahGroups=new Map();let rahGroup,rahSnapshot=[],rahTF;
+// Compare actual bars, including in-place revisions and historical corrections.
+function rahBarsChanged(){
+ let dirty=rahTF!==currentTF||rahSnapshot.length!==6*candles.length;
+ rahTF=currentTF;
+ if(rahSnapshot.length!==6*candles.length)rahSnapshot=new Float64Array(6*candles.length);
+ for(let i=0,j=0;i<candles.length;i++,j+=6){
+  const c=candles[i],v=c.volume??0,a=rahSnapshot;
+  if(a[j]!==c.time||a[j+1]!==c.open||a[j+2]!==c.high||a[j+3]!==c.low||a[j+4]!==c.close||a[j+5]!==v){
+   dirty=true;a[j]=c.time;a[j+1]=c.open;a[j+2]=c.high;a[j+3]=c.low;a[j+4]=c.close;a[j+5]=v;
+  }
+ }
+ return dirty;
+}
+function rahSyncLine(s,data){
+ const old=s.__shown||[],n=old.length;
+ if(n&&(data.length===n||data.length===n+1)&&old[n-1].time===data[n-1].time){
+  let i=0;
+  while(i<n&&old[i].time===data[i].time&&old[i].value===data[i].value&&old[i].color===data[i].color)i++;
+  if(i>=n-1){
+   try{for(;i<data.length;i++)s.update(data[i]);s.__shown=data;return}catch{}
+  }
+ }
+ s.setData(data);
+}
+function addLine(name,values,color,opts={},pane=0){
+ const valid=values.filter(x=>Number.isFinite(x.value));if(!valid.length)return;
+ const options={color,lineWidth:2,priceLineVisible:false,lastValueVisible:showIndicatorAxis,...opts,crosshairMarkerVisible:false};
+ let s=rahGroup.lines.get(name);
+ if(!s){
+  s=chart.addSeries(G.LineSeries,options,pane);rahGroup.lines.set(name,s);
+  const set=s.setData.bind(s);s.setData=data=>{set(data);s.__shown=data};
+ }else if(s.__style!==JSON.stringify(options))s.applyOptions(options);
+ s.__style=JSON.stringify(options);s.__rahFullData=valid;rahGroup.used.add(name);
+ rahSyncLine(s,rahDisplayFilter(valid));return s;
+}
+function rahPrune(group){
+ for(const [label,s] of group.lines)if(!group.used.has(label)){chart.removeSeries(s);group.lines.delete(label)}
+}`)
+   .replace(/function applyIndicators\(\)\{\s*ichimokuCloudData=\[\];removeIndicatorSeries\(\);if\(hiddenIndicators\)\{renderDrawings\(\);return;\}\s*let pane=0;\s*for\(const name of indicators\)\{/,String.raw`function applyIndicators(){
+ const active=new Set(hiddenIndicators?[]:indicators);
+ const dirty=active.size?rahBarsChanged():false;
+ if(!active.size)rahSnapshot=[];
+ if(!active.has('Ichimoku'))ichimokuCloudData=[];
+ for(const [name,g] of rahGroups)if(!active.has(name)){
+  g.used.clear();rahPrune(g);rahGroups.delete(name);
+  if(g.pane)chart.removePane(g.pane.paneIndex());
+ }
+ for(const name of active){
+  let pane=0;
+  if(!rahGroups.has(name))rahGroups.set(name,{lines:new Map(),used:new Set()});
+  rahGroup=rahGroups.get(name);
+  const key=JSON.stringify([cfg(name),name==='Free'?freeCfg():null,showIndicatorAxis]);
+  const paged=['SMA','Bollinger Bands','Stochastic','CCI','MFI','ADX','Ichimoku','Free'].includes(name);
+  if(!dirty&&rahGroup.key===key&&(!paged||rahGroup.start===rahDisplayStart)){
+   if(rahGroup.start!==rahDisplayStart)for(const s of rahGroup.lines.values())s.setData(rahDisplayFilter(s.__rahFullData));
+   rahGroup.start=rahDisplayStart;continue;
+  }
+  rahGroup.reuseHistory=!dirty&&rahGroup.key===key;
+  rahGroup.key=null;rahGroup.used.clear();
+  rahComputeGroup(name,pane);rahPrune(rahGroup);
+  rahGroup.key=key;rahGroup.start=rahDisplayStart;
+ }
+ seriesList=[];overlayIndicatorSeries=[];indicatorPanes=[];
+ for(const g of rahGroups.values()){
+  seriesList.push(...g.lines.values());
+  if(g.pane)indicatorPanes.push(g.pane.paneIndex());else overlayIndicatorSeries.push(...g.lines.values());
+ }
+ renderDrawings();
+}
+function rahComputeGroup(name,pane){`)
+   .replace(/continue;\s*\}\s*if\(\['RSI','MACD','Stochastic'/,"return;\n }\n if(['RSI','MACD','Stochastic'")
+   .replace('const x=freeRange();','const x=rahDisplayFilter(rahGroup.reuseHistory?rahGroup.range:(rahGroup.range=freeRange()));')
+   .replace('const x=freeHurstKalman();','const x=rahDisplayFilter(rahGroup.reuseHistory?rahGroup.hurst:(rahGroup.hurst=freeHurstKalman()));')
+   .replace('chart.addPane();pane=chart.panes().length-1;indicatorPanes.push(pane)',`if(!rahGroup.pane)rahGroup.pane=chart.addPane(true);pane=rahGroup.pane.paneIndex()}else if(rahGroup.pane){rahPrune(rahGroup);chart.removePane(rahGroup.pane.paneIndex());rahGroup.pane=null`)
+   .replace(/(if\(name==='SuperTrend'\)line[^\n]+)\s*\}\s*renderDrawings\(\);\s*\}/,'$1\n}');
  }
  function addStableRightEdge(doc){
   // BUY/SELL markers must resolve against the actual candle timestamps and the currently displayed slice.
