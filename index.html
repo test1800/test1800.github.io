@@ -24335,42 +24335,9 @@ function rahTseApplyLiveQuote(unixTime,price){
 }
 function rahReplaceMainSeriesData(){
  if(!mainSeries)return;
- if(!candles.length){
-  try{mainSeries.setData([]);rahDisplayStart=0;rahDisplayChunk=0;syncLivePriceLine()}
-  catch(error){console.warn('RAHDATA empty OHLC reset failed',error)}
-  return;
- }
- // Keep the viewport anchored to real candle timestamps, not logical indexes.
- // When cached history prepends candles while rahDisplayStart remains zero,
- // the same logical index points to an older date and makes the chart jump back.
- let oldTimeRange=null,oldLogicalRange=null,oldBarSpacing=null;
- try{
-  const ts=chart.timeScale();
-  oldTimeRange=ts.getVisibleRange();
-  oldLogicalRange=ts.getVisibleLogicalRange();
-  oldBarSpacing=Number(ts.options().barSpacing);
- }catch{}
- const oldStart=Number(rahDisplayStart)||0;
- if(typeof rahDisplayReset==='function')rahDisplayReset();
- const type=$('charttype')?.value||'candles',data=rahDisplayMainData(type);
- try{mainSeries.setData(data)}
+ try{rahRefreshMainWindow()}
  catch(error){console.warn('RAHDATA series data update failed',error);return}
- requestAnimationFrame(()=>{
-  try{
-   const ts=chart.timeScale();
-   if(oldTimeRange&&Number.isFinite(Number(oldTimeRange.from))&&Number.isFinite(Number(oldTimeRange.to))){
-    if(Number.isFinite(oldBarSpacing)&&oldBarSpacing>0)ts.applyOptions({barSpacing:oldBarSpacing});
-    ts.setVisibleRange(oldTimeRange);
-   }else if(oldLogicalRange&&Number.isFinite(oldLogicalRange.from)&&Number.isFinite(oldLogicalRange.to)){
-    // Compatibility fallback for chart states where Lightweight Charts cannot
-    // provide a timestamp range yet.
-    const shift=oldStart-(Number(rahDisplayStart)||0);
-    ts.setVisibleLogicalRange({from:oldLogicalRange.from+shift,to:oldLogicalRange.to+shift});
-   }
-  }catch(error){console.warn('RAHDATA viewport restore after data refresh failed',error)}
-  if(typeof rahDisplayEnsureTarget==='function')rahDisplayEnsureTarget();
-  if(typeof rahDisplayEnsureVisibleHistory==='function')rahDisplayEnsureVisibleHistory();
- });
+ if(rahViewReady())rahDisplayEnsureVisibleHistory();
  syncLivePriceLine();
  renderTradeMarkers();
 }
@@ -24407,7 +24374,89 @@ window.addEventListener('pointerup',rahChartReleasePointer,{passive:true,capture
 window.addEventListener('pointercancel',rahChartReleasePointer,{passive:true,capture:true});
 chartEl.addEventListener('wheel',rahChartMarkWheelActive,{passive:true});
 function rahDisplayTarget(){return Math.min(candles.length,Math.max(50,RAH_CHART_PERFORMANCE.initialBars))}
-function rahDisplayReset(){rahDisplayLoading=false;try{chart.timeScale().applyOptions({barSpacing:8})}catch{}const target=rahDisplayTarget();rahDisplayChunk=RAH_CHART_PERFORMANCE.olderPageBars;rahDisplayStart=Math.max(0,candles.length-target)}
+function rahDisplayReset(){rahDisplayLoading=false;const target=rahDisplayTarget();rahDisplayChunk=RAH_CHART_PERFORMANCE.olderPageBars;rahDisplayStart=Math.max(0,candles.length-target)}
+// Buffer the opening quote(s) until a history page arrives. Count timeframe
+// buckets, not ticks. Sparse feeds still open, at normal spacing, on timeout.
+let rahOpeningTF='',rahOpeningPhase='waiting',rahOpeningTimer=0;
+function rahViewReady(){return rahOpeningTF===currentTF&&rahOpeningPhase==='ready'}
+function rahOpeningMinimum(){return Math.max(12,Math.min(32,Math.ceil((chartEl.clientWidth||window.innerWidth||800)/24)))}
+function rahTimeIndex(t){
+ let lo=0,hi=candles.length;
+ while(lo<hi){const mid=(lo+hi)>>1;if(candles[mid].time<t)lo=mid+1;else hi=mid}
+ return lo;
+}
+function rahValidOpeningView(v){
+ if(!rahViewReady()||!v||v.tf!==currentTF)return false;
+ const min=Math.max(8,Math.ceil((chart.timeScale().width()||chartEl.clientWidth)/40));
+ const span=Number(v.logicalRange?.to)-Number(v.logicalRange?.from)+1;
+ if(!Number.isFinite(span)||span<min||Number(v.barSpacing)>40)return false;
+ const offset=Number(v.rightOffset);
+ if(v.rightOffset!=null&&Number.isFinite(offset)&&offset>-3)return span-Math.max(offset,3)>=min;
+ // Saved timestamps may clip to just one or two bars in the new cache.
+ if(!v.timeRange)return false;
+ const left=Math.max(rahDisplayStart,rahTimeIndex(Number(v.timeRange.from)));
+ return rahTimeIndex(Number(v.timeRange.to)+1)-left>=min;
+}
+function rahRefreshMainWindow(){
+ const ts=chart.timeScale(),keep=rahViewReady()&&candles.length>=rahOpeningMinimum();
+ const logical=keep?ts.getVisibleLogicalRange():null,times=logical?ts.getVisibleRange():null;
+ const anchor=times?ts.timeToIndex(times.to):null;
+ rahDisplayReset();
+ if(times&&times.to>=candles[0].time&&times.from<=candles.at(-1).time){
+  rahDisplayStart=Math.min(rahDisplayStart,rahTimeIndex(times.from));
+ }
+ mainSeries.setData(rahDisplayMainData());
+ // A time range excludes whitespace. Re-fitting it magnifies a short cache
+ // to fill the entire plot. Translate the logical range without resizing it.
+ if(anchor!=null&&rahViewReady()){
+  const index=rahTimeIndex(times.to);
+  if(candles[index]?.time===times.to){
+   const shift=index-rahDisplayStart-anchor;
+   ts.setVisibleLogicalRange({from:logical.from+shift,to:logical.to+shift});
+  }
+ }
+}
+function rahBindOpeningSeries(series){
+ const set=series.setData.bind(series),tick=series.update.bind(series);
+ function commit(data){
+  if(rahOpeningTF!==currentTF||!data.length){
+   clearTimeout(rahOpeningTimer);rahOpeningTimer=0;
+   rahOpeningTF=currentTF;rahOpeningPhase='waiting';
+   if(!data.length){set([]);return}
+  }
+  const enough=candles.length-rahDisplayStart>=rahOpeningMinimum();
+  if(!enough&&rahOpeningPhase!=='sparse'){
+   if(rahOpeningPhase==='ready'||series.data().length)set([]);
+   rahOpeningPhase='waiting';
+   if(!rahOpeningTimer)rahOpeningTimer=setTimeout(()=>{
+    rahOpeningTimer=0;
+    if(rahOpeningTF!==currentTF||!candles.length||!mainSeries)return;
+    rahOpeningPhase='sparse';
+    mainSeries.setData(rahDisplayMainData());
+    applyIndicators();updateCandleTimer();
+   },1800);
+   return;
+  }
+  const opening=!rahViewReady();
+  clearTimeout(rahOpeningTimer);rahOpeningTimer=0;
+  if(opening){
+   const spacing=$('charttype')?.value==='renko'?14:(chartEl.clientWidth<600?6:8);
+   chart.timeScale().applyOptions({barSpacing:spacing,rightOffset:5});
+   chart.priceScale('right').applyOptions({autoScale:true});
+  }
+  set(data);
+  if(opening&&enough){
+   rahOpeningPhase='ready';
+   if(rahLoadRestorePending)rahTryRestoreOnLoad();
+  }
+ }
+ series.setData=commit;
+ series.update=(point,...args)=>{
+  if(rahViewReady())return tick(point,...args);
+  // Include every buffered quote, not just the tick that opened the gate.
+  series.setData(rahDisplayMainData());
+ };
+}
 function rahFitInitialCryptoViewport(force=false){
  try{
   const symbolKey=String(typeof RAHDATA_SYMBOL_KEY!=='undefined'?RAHDATA_SYMBOL_KEY:'');
@@ -24425,9 +24474,9 @@ function rahFitInitialCryptoViewport(force=false){
   const mobile=window.matchMedia?window.matchMedia('(max-width:700px)').matches:width<=700;
   const targetBars=Math.max(mobile?50:90,Math.min(mobile?110:240,Math.round(width/(mobile?4.7:6.5))));
   const last=displayedCount-1;
-  const visibleBars=Math.max(1,Math.min(displayedCount,targetBars));
+  const visibleBars=targetBars;
   try{chart.priceScale('right').applyOptions({autoScale:true})}catch{}
-  ts.setVisibleLogicalRange({from:Math.max(-0.5,last-visibleBars+1),to:last+6});
+  ts.setVisibleLogicalRange({from:last-visibleBars+1,to:last+6});
   queueChartViewSave();
   return true;
  }catch(error){console.warn('RAHDATA initial crypto viewport fit failed',error);return false}
@@ -24624,22 +24673,15 @@ function createMain(){rahDisplayReset();`)
     'allPoints=recovered;raw=mergeChartPointSets(recovered,raw);buildCandles();update();$("status").textContent="Showing history · saving cache…";try{await persistDashboardFallbackHistory(db,recovered)');
    doc=doc.replace('function syncLivePriceLine(',String.raw`function rahReplaceMainSeriesData(){
  if(!mainSeries)return;
- const ts=chart.timeScale(),range=ts.getVisibleRange(),spacing=ts.options().barSpacing;
- rahDisplayReset();
- if(range&&candles.length){
-  const anchor=candles.findIndex(c=>c.time>=range.from);
-  if(anchor>=0)rahDisplayStart=Math.min(rahDisplayStart,anchor);
- }
- mainSeries.setData(rahDisplayMainData());
- if(range&&candles.length&&range.to>=candles[0].time&&range.from<=candles.at(-1).time){
-  ts.applyOptions({barSpacing:spacing});ts.setVisibleRange(range);
- }
+ rahRefreshMainWindow();
  syncLivePriceLine();
  if(typeof renderTradeMarkers==='function')renderTradeMarkers();
 }
 function syncLivePriceLine(`);
   }
   return doc
+   .replace('const rahMainSetData=mainSeries.setData.bind(mainSeries);','rahBindOpeningSeries(mainSeries);const rahMainSetData=mainSeries.setData.bind(mainSeries);')
+   .replace('rahInitialFitDone=trueapplyIndicators()', 'rahInitialFitDone=true;applyIndicators()')
    .replace('mid.forEach(x=>{let i=candles.findIndex(c=>c.time===x.time),v=candles.slice(i-n+1,i+1).map(c=>c.close),sd=Math.sqrt(v.reduce((a,z)=>a+(z-x.value)**2,0)/n);',
     'mid.forEach((x,start)=>{let sum=0;for(let j=start;j<start+n;j++)sum+=(candles[j].close-x.value)**2;const sd=Math.sqrt(sum/n);')
    // Finite windows only need the displayed page and their lookback. Stateful
@@ -24715,7 +24757,7 @@ function rahPrune(group){
  for(const [label,s] of group.lines)if(!group.used.has(label)){chart.removeSeries(s);group.lines.delete(label)}
 }`)
    .replace(/function applyIndicators\(\)\{\s*ichimokuCloudData=\[\];removeIndicatorSeries\(\);if\(hiddenIndicators\)\{renderDrawings\(\);return;\}\s*let pane=0;\s*for\(const name of indicators\)\{/,String.raw`function applyIndicators(){
- const active=new Set(hiddenIndicators?[]:indicators);
+ const active=new Set(hiddenIndicators||rahOpeningPhase==='waiting'?[]:indicators);
  const dirty=active.size?rahBarsChanged():false;
  if(!active.size)rahSnapshot=[];
  if(!active.has('Ichimoku'))ichimokuCloudData=[];
@@ -24843,7 +24885,13 @@ function rahComputeGroup(name,pane){`)
   const mainScriptEnd=doc.indexOf('<\/script>\n<script id="rahdataMultiPaneBridge">');
   const lifecycleClose=mainScriptEnd>=0?doc.lastIndexOf('})();',mainScriptEnd):doc.lastIndexOf('})();');
   if(lifecycleClose>=0)doc=doc.slice(0,lifecycleClose)+lifecycleHandler+doc.slice(lifecycleClose);
-  // Capture the most recent pan/zoom synchronously before requesting fresh data.
+  // A temporary quote-only viewport must never overwrite the user's saved view
+  // or freeze the price scale before the first page is committed.
+  doc=doc.replace('function saveChartView(force=false){','function saveChartView(force=false){if(!rahViewReady())return;')
+   .replace('function restoreChartView(){','function restoreChartView(){if(!rahViewReady())return;')
+   .replace('function rahFreezeInitialPriceScale(){','function rahFreezeInitialPriceScale(){if(!rahViewReady())return;')
+   .replace('return v&&v.tf===currentTF?v:null','return rahValidOpeningView(v)?v:null')
+   .replace('if(rahLoadRestorePending&&!(arguments[0]', 'if(!rahViewReady())return;if(rahLoadRestorePending&&!(arguments[0]');
   return doc;
  }
  const usdDocPaged=addStableRightEdge(addPagedChartDisplay(usdDoc));
