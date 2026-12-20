@@ -6993,6 +6993,73 @@ h1 {
 
 
 </style>
+
+<style id="rahdata-mobile-layout-tightening">
+/* Hard lock: all nine timeframe buttons stay on a single row at every width. */
+.rfkj-timeframes,
+.rfkj-instance .rfkj-timeframes{
+    display:flex !important;
+    flex-direction:row !important;
+    flex-wrap:nowrap !important;
+    align-items:stretch !important;
+    width:100% !important;
+    min-width:0 !important;
+    max-width:100% !important;
+    gap:1px !important;
+    padding:2px !important;
+    overflow:hidden !important;
+    box-sizing:border-box !important;
+}
+.rfkj-timeframes > .rfkj-timeframe,
+.rfkj-instance .rfkj-timeframes > .rfkj-timeframe{
+    display:block !important;
+    flex:1 1 0% !important;
+    flex-shrink:1 !important;
+    min-width:0 !important;
+    max-width:none !important;
+    width:0 !important;
+    margin:0 !important;
+    padding-left:0 !important;
+    padding-right:0 !important;
+    box-sizing:border-box !important;
+    white-space:nowrap !important;
+    overflow:hidden !important;
+    text-overflow:clip !important;
+    font-size:clamp(7px,2.1vw,10px) !important;
+    line-height:1 !important;
+}
+.rfkj-instance,
+.rfkj-instance .rfkj-controls,
+.rfkj-instance .rfkj-controls > *{
+    min-width:0 !important;
+}
+@media (max-width:700px){
+    .rfkj-timeframes,
+    .rfkj-instance .rfkj-timeframes{
+        flex-wrap:nowrap !important;
+        gap:1px !important;
+        padding:2px !important;
+    }
+    .rfkj-timeframes > .rfkj-timeframe,
+    .rfkj-instance .rfkj-timeframes > .rfkj-timeframe{
+        min-height:27px !important;
+        font-size:clamp(7px,2.1vw,10px) !important;
+    }
+}
+/* Reduce the unused top inset in the installed mobile app, without
+   changing the normal desktop/browser layout or other overlays. */
+@media (max-width:700px) and (display-mode:standalone){
+    #rahdataOverlay{
+        padding-top:4px !important;
+    }
+}
+@media (max-width:700px){
+    #rahdataOverlay{
+        padding-top:min(4px, env(safe-area-inset-top, 0px)) !important;
+    }
+}
+</style>
+
 </head>
 <body>
 <!--
@@ -25482,6 +25549,49 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
     nth-child(): that changes the header child positions after the move.
     Hide only the desktop timeframe toolbar; keep #mobileTf as the sole row. */
  header > .toolbar:has(> button[data-tf]){display:none!important}
+}
+
+/* Keep LIST 1 through LIST 6 together on one line on narrow screens.
+   The action toolbar occupies one full-width flex row, and all six tabs
+   shrink evenly instead of wrapping onto another row. */
+@media(max-width:700px){
+ header{min-width:0!important;gap:3px!important;}
+ header > .spacer{display:none!important;}
+ header > .toolbar:has(#rahdataListTab1){
+  display:flex!important;
+  flex:0 0 100%!important;
+  width:100%!important;
+  max-width:100%!important;
+  min-width:0!important;
+  flex-direction:row!important;
+  flex-wrap:nowrap!important;
+  align-items:center!important;
+  justify-content:flex-start!important;
+  gap:clamp(1px,.6vw,4px)!important;
+  padding:0!important;
+  overflow:hidden!important;
+  box-sizing:border-box!important;
+ }
+ header > .toolbar:has(#rahdataListTab1) #rahdataBack{
+  flex:0 0 29px!important;width:29px!important;min-width:29px!important;
+  max-width:29px!important;margin:0 1px 0 0!important;
+ }
+ header > .toolbar:has(#rahdataListTab1) .logo{
+  flex:0 0 29px!important;width:29px!important;min-width:29px!important;
+  max-width:29px!important;margin:0!important;
+ }
+ #rahdataListTab1,#rahdataListTab2,#rahdataListTab3,
+ #rahdataListTab4,#rahdataListTab5,#rahdataListTab6{
+  display:inline-flex!important;
+  flex:1 1 0!important;width:0!important;min-width:0!important;max-width:none!important;
+  height:29px!important;min-height:29px!important;max-height:29px!important;
+  margin:0!important;padding:0 1px!important;
+  align-items:center!important;justify-content:center!important;
+  box-sizing:border-box!important;
+  font-size:clamp(7px,2.5vw,10px)!important;line-height:1!important;
+  letter-spacing:0!important;white-space:nowrap!important;
+  overflow:hidden!important;text-overflow:ellipsis!important;
+ }
 }
 </style>`;
   const logoRefreshScript = `\x3Cscript id="rahdataLogoRefreshScript">(()=>{
