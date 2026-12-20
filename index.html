@@ -14070,8 +14070,9 @@ async function globalPulseCheckIranNotification(now){
     const minute=p.hour*60+p.minute+p.second/60;
     const open=GLOBAL_PULSE_IRAN_OPEN_MIN;
     let event=null;
-    // Opening alerts: 5 minutes and 1 minute before open.
-    if(minute>=open-5 && minute<open-4) event="open5";
+    // Iran pre-opening begins at 08:45 Tehran: notify at 08:44 (one minute before).
+    // Keep the existing 08:59 alert for one minute before continuous trading.
+    if(minute>=8*60+44 && minute<8*60+45) event="preopen1";
     else if(minute>=open-1.5 && minute<open) event="open1";
     // Closing alert: 5 minutes before the Iran market closes at 12:30 Tehran.
     else if(minute>=GLOBAL_PULSE_IRAN_CLOSE_MIN-5 && minute<GLOBAL_PULSE_IRAN_CLOSE_MIN-4) event="close5";
@@ -14086,10 +14087,12 @@ async function globalPulseCheckIranNotification(now){
         if(event==="close5"){
             title="🇮🇷 ↓ IRAN MARKET";
             message="Iran market closes in 5 minutes • 12:30 Tehran";
+        }else if(event==="preopen1"){
+            title="🇮🇷 ↑ IRAN MARKET • PRE-OPEN";
+            message="Iran market pre-opening starts in 1 minute • 08:45 Tehran";
         }else{
-            const mins=event==="open5"?5:1;
-            title="🇮🇷 ↑ IRAN MARKET";
-            message=`Iran market opens in ${mins} minute${mins===1?"":"s"} • 09:00 Tehran`;
+            title="🇮🇷 ↑ IRAN MARKET • OPEN";
+            message="Iran market opens in 1 minute • 09:00 Tehran";
         }
         // Claim the event synchronously BEFORE awaiting the notification bridge.
         // The market clock runs every second; without this early write, several
