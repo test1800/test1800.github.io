@@ -10911,18 +10911,26 @@ function saveLocalData(data) {
         // Keep only user data from data.json. Exchange API endpoints and runtime
         // configuration are defined in this HTML file, never in the data feed.
         const previous = loadLocalData();
-        // Preserve the old bank-rate history in its own local cache before a
-        // legacy R01 snapshot is compacted and its unrelated fields are dropped.
-        if (Array.isArray(previous?.bankRatePeriods) &&
-            typeof saveBankRatePeriodsCache === "function" &&
+        // Bank-rate history has its own durable cache because the compact
+        // dashboard snapshot intentionally keeps only transactions/holdings.
+        // Persist incoming periods BEFORE compacting data.json; this must work
+        // on a clean Android WebView install as well as an existing browser.
+        if (typeof saveBankRatePeriodsCache === "function" &&
             typeof parseBankRatePeriods === "function") {
             try {
-                const existingRates = parseBankRatePeriods(
-                    JSON.parse(localStorage.getItem("financialDashboardBankRatePeriods_v1") || "null")
-                );
-                const legacyRates = parseBankRatePeriods(previous.bankRatePeriods);
-                if (!existingRates.length && legacyRates.length) saveBankRatePeriodsCache(legacyRates);
-            } catch (error) {}
+                const incomingRates = parseBankRatePeriods(data?.bankRatePeriods);
+                if (incomingRates.length) {
+                    saveBankRatePeriodsCache(incomingRates);
+                } else if (Array.isArray(previous?.bankRatePeriods)) {
+                    const existingRates = parseBankRatePeriods(
+                        JSON.parse(localStorage.getItem("financialDashboardBankRatePeriods_v1") || "null")
+                    );
+                    const legacyRates = parseBankRatePeriods(previous.bankRatePeriods);
+                    if (!existingRates.length && legacyRates.length) saveBankRatePeriodsCache(legacyRates);
+                }
+            } catch (error) {
+                console.warn("Could not persist bank-rate history before dashboard compaction:", error);
+            }
         }
         const compact = {};
         if (Array.isArray(data.transactions)) {
@@ -10957,6 +10965,40 @@ function getDashboardDataCacheAge() {
     } catch (error) { return Infinity; }
 }
 
+async function fetchDashboardDataPayload() {
+    let webError = null;
+    try {
+        const response = await fetchWithTimeout(
+            REMOTE_DATA_JSON_URL,
+            { method: "GET", cache: "no-store", headers: { "Accept": "application/json" } },
+            7000
+        );
+        if (!response.ok) throw new Error(`data.json HTTP ${response.status}`);
+        const payload = await response.json();
+        if (!isValidDashboardData(payload)) throw new Error("data.json returned an invalid dashboard structure");
+        return payload;
+    } catch (error) {
+        webError = error;
+    }
+
+    // Android loads this page from file:///android_asset, which has a different
+    // origin and may be denied by GitHub Pages CORS. Retry through the native
+    // allow-listed HTTPS bridge so fresh installs can receive bankRatePeriods.
+    try {
+        const bridge = window.AndroidNotifications;
+        if (bridge && typeof bridge.fetchExternalMarketJson === "function") {
+            const raw = bridge.fetchExternalMarketJson(REMOTE_DATA_JSON_URL);
+            if (raw) {
+                const payload = JSON.parse(String(raw));
+                if (!isValidDashboardData(payload)) throw new Error("Native data.json returned an invalid dashboard structure");
+                return payload;
+            }
+        }
+    } catch (nativeError) {
+        console.warn("Native data.json fallback failed:", nativeError);
+    }
+    throw webError || new Error("data.json unavailable");
+}
 
 function loadLocalData() {
     try {
@@ -13167,8 +13209,9 @@ async function loadDashboardData(options = {}) {
             void loadCryptoValue().catch(error =>
                 console.warn("Crypto value refresh failed:", error)
             );
-            // Migrate any R01 bank-rate cache before saveLocalData narrows the
-            // snapshot to transactions and cryptoHoldings only.
+            // The installed Android WebView has an independent file:// storage
+            // origin. If its dedicated rate cache is missing, force one refresh
+            // even when a compact transactions/holdings snapshot is still fresh.
             let bankRatePeriods = loadBankRatePeriodsCache();
             let data = loadCachedDashboardData();
             if (!isValidDashboardData(data)) data = null;
@@ -13178,13 +13221,12 @@ async function loadDashboardData(options = {}) {
                DATA.JSON
             ================================================= */
             const shouldRefreshRemoteData = !cacheOnly &&
-                (!data || getDashboardDataCacheAge() >= DATA_CACHE_MAX_AGE);
+                (!data || getDashboardDataCacheAge() >= DATA_CACHE_MAX_AGE || bankRatePeriods.length === 0);
             const dataRequest = shouldRefreshRemoteData
-                ? fetchWithTimeout(REMOTE_DATA_JSON_URL, { method: "GET", cache: "no-store", headers: { "Accept": "application/json" } }, 7000)
-                    .then(async response => {
-                        if (!response.ok) throw new Error(`data.json HTTP ${response.status}`);
-                        const freshData = await response.json();
-                        if (!isValidDashboardData(freshData)) throw new Error("data.json returned an invalid dashboard structure");
+                ? fetchDashboardDataPayload()
+                    .then(freshData => {
+                        // saveLocalData also writes bankRatePeriods to its
+                        // dedicated cache before narrowing the dashboard data.
                         saveLocalData(freshData);
                         clearPageIssue("data-json");
                         return freshData;
