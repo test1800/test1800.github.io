@@ -8239,29 +8239,48 @@ h1 {
  const memoRecords=raw=>{if(parsedRaw!==raw){parsedRaw=raw;parsedRows=recordsFrom(raw);historyRecordIndex=new Map();for(const row of parsedRows){if(row&&row.type==='history'){const key=String(row.key||'');if(key&&!historyRecordIndex.has(key))historyRecordIndex.set(key,row)}}}return parsedRows};
  function countMap(text){const out={};for(const r of memoRecords(text)){if(r&&r.type==='history'){const key=String(r.key||((r.group||'')+':'+(r.symbol||'')));const n=Number(r.count??r.history?.length??0);if(key&&Number.isFinite(n)&&n>=0)out[key]=n}}return out}
  function syncTradeRecords(text){try{const rows=memoRecords(text),incoming=[],remoteDeleted=[];for(const row of rows){if(row&&row.type==='trade'&&row.id&&row.chartKey&&['buy','sell'].includes(row.tool))incoming.push(row);else if(row&&row.type==='trades'&&row.chartKey){for(const tool of ['buy','sell'])for(const item of Array.isArray(row[tool])?row[tool]:[])if(item&&item.id)incoming.push({...item,chartKey:String(row.chartKey),tool,type:'trade'})}else if(row&&row.type==='trade-deleted'&&row.id&&row.chartKey)remoteDeleted.push(String(row.chartKey)+'|'+String(row.id))}if(!incoming.length&&!remoteDeleted.length)return;const key='rahdata_trade_records_v1',deletedKey='rahdata_trade_records_deleted_v1',existing=JSON.parse(localStorage.getItem(key)||'[]'),localDeleted=new Set();try{for(const k of JSON.parse(localStorage.getItem(deletedKey)||'[]'))if(typeof k==='string')localDeleted.add(k)}catch{}const remoteDeletedSet=new Set(remoteDeleted),map=new Map();for(const r of incoming){const k=String(r.chartKey)+'|'+String(r.id);if(!localDeleted.has(k)&&!remoteDeletedSet.has(k))map.set(k,r)}for(const r of Array.isArray(existing)?existing:[]){const k=String(r.chartKey)+'|'+String(r.id);if(r&&r.id&&r.chartKey&&['buy','sell'].includes(r.tool)&&!localDeleted.has(k))map.set(k,r)}const deleted=new Set([...localDeleted,...remoteDeletedSet]);localStorage.setItem(key,JSON.stringify(Array.from(map.values())));localStorage.setItem(deletedKey,JSON.stringify(Array.from(deleted)))}catch(e){console.warn('Split Record trade sync failed',e)}}
+ const recordPending=new Map(),recentRecords=new Map();
+ async function readRecordSource(url,old,timeout){
+  const recent=recentRecords.get(url);
+  if(recent&&Date.now()-recent.checkedAt<4000)return recent;
+  if(recordPending.has(url))return recordPending.get(url);
+  const task=(async()=>{
+   const prior=recent||old;
+   const headers={Accept:'application/json, application/x-ndjson'};
+   if(prior?.raw&&prior.etag)headers['If-None-Match']=prior.etag;
+   if(prior?.raw&&prior.lastModified)headers['If-Modified-Since']=prior.lastModified;
+   const send=headers=>fetchWithTimeoutNetwork(url,{headers,cache:'no-cache'},timeout);
+   let response;
+   try{response=await send(headers)}catch(e){
+    if(!(e instanceof TypeError)||Object.keys(headers).length===1)throw e;
+    response=await send({Accept:headers.Accept});
+   }
+   if(response.status===304&&prior?.raw)return {...prior,checkedAt:Date.now(),refreshFailed:false,missing:false};
+   if(!response.ok)throw Object.assign(Error('HTTP '+response.status),{status:response.status});
+   const raw=await response.text(),rows=recordsFrom(raw);
+   if(!Array.isArray(rows)||rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)))throw Error('Invalid Record file');
+   if(!rows.length&&!/Record-(buysell|DWG)\.json$/.test(url))throw Error('Empty Record file');
+   return {raw,etag:response.headers.get('etag')||'',lastModified:response.headers.get('last-modified')||'',checkedAt:Date.now(),missing:false,refreshFailed:false};
+  })();
+  recordPending.set(url,task);
+  try{const value=await task;recentRecords.set(url,value);return value}finally{recordPending.delete(url)}
+ }
+ window.rahRecordResponse=async(url,timeout)=>{
+  if(!url.startsWith(BASE)&&!url.startsWith(ARVAN_BASE))return fetchWithTimeoutNetwork(url,{},timeout);
+  const file=url.split('/').pop(),old=currentSnapshot?.files?.[file];
+  const source=url.startsWith(BASE)?'github':'arvan';
+  const result=await readRecordSource(url,(old?.source||'github')===source?old:null,timeout);
+  return new Response(result.raw,{headers:{'Content-Type':'application/json'}});
+ };
  async function fetchFile(file,old){
   const now=Date.now();if(old?.missing&&now-Number(old.checkedAt||0)<30*1000)return old;
   const sources=[{id:'github',url:BASE+file},{id:'arvan',url:ARVAN_BASE+file}];
   const errors=[];let allNotFound=true;
   for(const source of sources){
-   const headers={Accept:'application/json, application/x-ndjson'};
-   const oldSource=String(old?.source||'github');
-   if(old?.raw&&oldSource===source.id&&old.etag)headers['If-None-Match']=old.etag;
-   if(old?.raw&&oldSource===source.id&&old.lastModified)headers['If-Modified-Since']=old.lastModified;
-   const controller=typeof AbortController==='function'?new AbortController():null;
-   const timer=controller?setTimeout(()=>controller.abort(),20000):null;
    try{
-    const response=await fetch(source.url,{method:'GET',headers,cache:'no-cache',...(controller?{signal:controller.signal}:{})});
-    if(response.status!==404)allNotFound=false;
-    if(response.status===304){if(old?.raw)return {...old,source:source.id,checkedAt:now,missing:false,refreshFailed:false};throw new Error(file+' returned 304 without cached content');}
-    if(!response.ok)throw new Error('HTTP '+response.status);
-    const raw=await response.text();
-    const rows=recordsFrom(raw);
-    if(!Array.isArray(rows)||rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)))throw new Error('invalid JSON/NDJSON record structure');
-    if(!rows.length&&file!=='Record-buysell.json'&&file!=='Record-DWG.json')throw new Error('empty Record file; trying backup');
-    return {raw,source:source.id,etag:response.headers.get('etag')||'',lastModified:response.headers.get('last-modified')||'',checkedAt:now,missing:false,refreshFailed:false};
-   }catch(error){errors.push(source.id+': '+String(error?.message||error));}
-   finally{if(timer)clearTimeout(timer)}
+    const data=await readRecordSource(source.url,(old?.source||'github')===source.id?old:null,20000);
+    return {...data,source:source.id};
+   }catch(error){if(error.status!==404)allNotFound=false;errors.push(source.id+': '+String(error?.message||error));}
   }
   if(old?.raw)return {...old,checkedAt:now,refreshFailed:true,refreshErrors:errors};
   if(allNotFound)return {raw:'[]',source:'',etag:'',lastModified:'',checkedAt:now,missing:true,failed:true,refreshErrors:errors};
@@ -8272,6 +8291,11 @@ h1 {
   paint(3);const previous=cached?.files||{};const files={};let completed=0,failures=[];
   await Promise.all(CORE_FILES.map(async file=>{try{files[file]=await fetchFile(file,previous[file])}catch(error){failures.push(String(error?.message||error));if(previous[file])files[file]={...previous[file],refreshFailed:true};else files[file]={raw:'[]',checkedAt:Date.now(),missing:true,failed:true}}finally{completed++;paint(5+completed/CORE_FILES.length*85);
    if(typeof window.__globalPulseRecordFileProgressUpdate==='function')window.__globalPulseRecordFileProgressUpdate('recordFiles',file,(files[file]?.failed||files[file]?.refreshFailed)?'failed':'downloaded')}}));
+  const unchanged=cached?.historySyncOk&&cached.cacheWriteOk&&!failures.length&&CORE_FILES.every(file=>{
+   const a=files[file],b=previous[file];
+   return a&&b&&!a.refreshFailed&&!a.failed&&!b.refreshFailed&&!b.failed&&a.raw===b.raw&&a.etag===b.etag&&a.lastModified===b.lastModified&&a.source===b.source;
+  });
+  if(unchanged&&!syncAll){paint(100,'complete');return {...cached,files}}
   const snapshot=makeSnapshot(files,{failures,updatedAt:Date.now()});syncTradeRecords(snapshot.raw);
   try{const drawingRows=memoRecords(snapshot.raw).filter(row=>row&&row.type==='drawings');if(drawingRows.length&&typeof window.__rahdataApplyDrawingRows==='function')window.__rahdataApplyDrawingRows(drawingRows,'remote')}catch(error){console.warn('Record-DWG remote sync failed',error)}
   // Import Record histories when their actual contents change, not on every
@@ -8313,6 +8337,7 @@ h1 {
  window.__financialRecordGetRecord=async(key)=>{const data=currentSnapshot||await promise;if(!data?.raw)return null;try{memoRecords(data.raw);return historyRecordIndex?.get(String(key))||null}catch(e){console.warn('Split Record parse failed',e);return null}};
 })();
 </script>
+<script src="history-sync.js"></script>
 <script>
 /* =====================================================
    WORKER
@@ -8354,9 +8379,13 @@ const WORKER_URLS = {
    - Per-attempt diagnostics for troubleshooting
 ===================================================== */
 const API_MAX_CONCURRENT_REQUESTS = 8;
+const API_RESERVED_ALERT_SLOTS = 4;
+const API_RESERVED_GENERAL_SLOTS = 2;
 const API_QUEUE_TIMEOUT_MS = 15000;
+const API_HISTORY_QUEUE_TIMEOUT_MS = 30000;
 const API_DIAGNOSTIC_LIMIT = 100;
 let apiActiveRequests = 0;
+let apiQueueSequence = 0;
 const apiRequestQueue = [];
 const apiInFlightRequests = new Map();
 // Shared short-lived response cache. It is intentionally in-memory: large candle
@@ -8365,6 +8394,30 @@ const apiResponseCache = new Map();
 const API_RESPONSE_CACHE_MAX_ENTRIES = 250;
 const apiDiagnosticLog = [];
 let apiNonIdempotentRequestSequence = 0;
+// Exact received-body telemetry for this page session. WebSocket/SSE and native
+// Android traffic are deliberately not mixed into these HTTP byte totals.
+const apiTrafficStats = {
+    startedAt: Date.now(), networkRequests: 0, networkBytesReceived: 0,
+    conditionalRequests: 0, notModifiedResponses: 0,
+    cacheHits: 0, staleHits: 0, inFlightShares: 0, directRecordRequests: 0,
+    sharedCryptoQuoteCacheHits: 0, sharedCryptoQuoteInFlightShares: 0,
+    sharedTseQuoteCacheHits: 0, sharedTseQuoteInFlightShares: 0
+};
+function recordApiTrafficNetwork(target, status, bytesReceived = 0, conditional = false) {
+    apiTrafficStats.networkRequests++;
+    if (Number.isFinite(Number(bytesReceived)) && Number(bytesReceived) > 0) apiTrafficStats.networkBytesReceived += Number(bytesReceived);
+    if (conditional) apiTrafficStats.conditionalRequests++;
+    if (Number(status) === 304) apiTrafficStats.notModifiedResponses++;
+    if (String(target || '').includes('Record-')) apiTrafficStats.directRecordRequests++;
+}
+window.__rahRecordTraffic = recordApiTrafficNetwork;
+window.getApiTrafficStats = (reset = false) => {
+    const snapshot = { ...apiTrafficStats, elapsedMs: Math.max(0, Date.now() - apiTrafficStats.startedAt), receivedMiB: Number((apiTrafficStats.networkBytesReceived / 1048576).toFixed(4)) };
+    if (reset) {
+        Object.assign(apiTrafficStats, { startedAt: Date.now(), networkRequests: 0, networkBytesReceived: 0, conditionalRequests: 0, notModifiedResponses: 0, cacheHits: 0, staleHits: 0, inFlightShares: 0, directRecordRequests: 0, sharedCryptoQuoteCacheHits: 0, sharedCryptoQuoteInFlightShares: 0, sharedTseQuoteCacheHits: 0, sharedTseQuoteInFlightShares: 0 });
+    }
+    return snapshot;
+};
 
 function apiCachePolicy(url) {
     let parsed;
@@ -8372,11 +8425,14 @@ function apiCachePolicy(url) {
     const path = `${parsed.hostname}${parsed.pathname}`.toLowerCase();
     // Never cache commands, mutations, mail, or status/health endpoints.
     if (/\/(?:update|send|email|command|notify)(?:\/|$)/i.test(parsed.pathname) || /email/i.test(parsed.hostname)) return null;
-    if (/klines|candles|history|chart|tsetmc/i.test(path)) return { ttl: 5000, stale: 60000 };
-    if (/ticker|price|depth|orderbook|quote|market/i.test(path)) return { ttl: 1800, stale: 15000 };
-    if (/workers\.dev|workers\.dev|github\.io|rxw\.work/i.test(parsed.hostname)) return { ttl: 3000, stale: 20000 };
-    // Other GET API reads receive only a very short reuse window.
-    if (/^https?:$/.test(parsed.protocol)) return { ttl: 1200, stale: 5000 };
+    // Bulk history and daily TSE archives are safe to reuse briefly while a
+    // refresh runs; they are not the live quote consumed by an alert.
+    if (/klines|candles|history|chart|closingpricedailylist|shareholder/i.test(path)) return { ttl: 2500, stale: 30000 };
+    // Live prices, TSE snapshots and signal workers must never serve stale
+    // values to alerts. Their only reuse window is sub-second.
+    if (/ticker|price|depth|orderbook|quote|market|closingprice|tsetmc|signal/i.test(path)) return { ttl: 250, stale: 0 };
+    if (/workers\.dev|github\.io|rxw\.work/i.test(parsed.hostname)) return { ttl: 250, stale: 0 };
+    if (/^https?:$/.test(parsed.protocol)) return { ttl: 250, stale: 0 };
     return null;
 }
 
@@ -8429,17 +8485,46 @@ function getApiDiagnostics() {
     return apiDiagnosticLog.slice();
 }
 
-function acquireApiRequestSlot() {
-    if (apiActiveRequests < API_MAX_CONCURRENT_REQUESTS) {
+function apiRequestPriority(url, options = {}) {
+    let parsed;
+    try { parsed = new URL(String(url), location.href); } catch (e) { return 2; }
+    const host = parsed.hostname.toLowerCase(), path = parsed.pathname.toLowerCase();
+    const method = String(options?.method || 'GET').toUpperCase();
+    if (method !== 'GET' && method !== 'HEAD') return 0;
+    // Bulk history and chart repair are intentionally lower priority than live feeds.
+    // Check this first: TSE daily-list paths contain the word "price" but are
+    // historical bars, not the live quote endpoint.
+    if (/klines|candles|history|chart|record-|closingpricedailylist|shareholder/i.test(host + path)) return 3;
+    // Alert/quote and signal paths receive the first available network slot.
+    if (/ticker|price|quote|orderbook|depth|signalmatrix|coinsignaltable|closingpriceinfo|supervisor|message|msg\/getmsgbyinscode/i.test(host + path) || /^coin\.rxw\.workers\.dev$/i.test(host) || /(usdd|bahausd|yekusd|nobitex|exir|bitpin|mexc|binance|coingecko|nestex)/i.test(host)) return 0;
+    if (/workers\.dev|rxw\.work|arvanedge/i.test(host)) return 1;
+    return 2;
+}
+
+function acquireApiRequestSlot(priority = 2) {
+    const requestPriority = Number.isFinite(Number(priority)) ? Number(priority) : 2;
+    // Reserve four slots against bulk history and two against ordinary worker
+    // reads. Live quotes, Signal Matrix and TSE supervisor requests can use all eight.
+    const capacity = requestPriority >= 3
+        ? API_MAX_CONCURRENT_REQUESTS - API_RESERVED_ALERT_SLOTS
+        : (requestPriority >= 1 ? API_MAX_CONCURRENT_REQUESTS - API_RESERVED_GENERAL_SLOTS : API_MAX_CONCURRENT_REQUESTS);
+    for (let index = apiRequestQueue.length - 1; index >= 0; index--) {
+        if (!apiRequestQueue[index] || apiRequestQueue[index].cancelled) apiRequestQueue.splice(index, 1);
+    }
+    const higherOrEqualQueued = apiRequestQueue.some(waiter => waiter.priority <= requestPriority);
+    // A live request may use a reserved free slot even while lower-priority
+    // history work is queued. Same/higher-priority waiters remain FIFO.
+    if (apiActiveRequests < capacity && !higherOrEqualQueued) {
         apiActiveRequests++;
         return Promise.resolve(makeReleaseApiSlot());
     }
     return new Promise((resolve, reject) => {
-        const waiter = { resolve, reject, timer: null, cancelled: false };
+        const waiter = { resolve, reject, timer: null, cancelled: false, priority: requestPriority, order: apiQueueSequence++ };
+        const waitTimeout = requestPriority >= 3 ? API_HISTORY_QUEUE_TIMEOUT_MS : API_QUEUE_TIMEOUT_MS;
         waiter.timer = setTimeout(() => {
             waiter.cancelled = true;
-            reject(new Error(`API request queue timeout (${API_QUEUE_TIMEOUT_MS}ms)`));
-        }, API_QUEUE_TIMEOUT_MS);
+            reject(new Error(`API request queue timeout (${waitTimeout}ms)`));
+        }, waitTimeout);
         apiRequestQueue.push(waiter);
     });
 }
@@ -8449,14 +8534,28 @@ function makeReleaseApiSlot() {
     return function releaseApiSlot() {
         if (released) return;
         released = true;
-        while (apiRequestQueue.length) {
-            const next = apiRequestQueue.shift();
-            if (!next || next.cancelled) continue;
+        // Free the occupied slot first, then hand it to the highest-priority
+        // waiter whose own concurrency ceiling is now available. A queued
+        // history request must not inherit a live slot while the history cap is
+        // still saturated.
+        apiActiveRequests = Math.max(0, apiActiveRequests - 1);
+        let bestIndex = -1;
+        for (let index = 0; index < apiRequestQueue.length; index++) {
+            const candidate = apiRequestQueue[index];
+            if (!candidate || candidate.cancelled) continue;
+            const capacity = candidate.priority >= 3
+                ? API_MAX_CONCURRENT_REQUESTS - API_RESERVED_ALERT_SLOTS
+                : (candidate.priority >= 1 ? API_MAX_CONCURRENT_REQUESTS - API_RESERVED_GENERAL_SLOTS : API_MAX_CONCURRENT_REQUESTS);
+            if (apiActiveRequests >= capacity) continue;
+            if (bestIndex < 0 || candidate.priority < apiRequestQueue[bestIndex].priority ||
+                (candidate.priority === apiRequestQueue[bestIndex].priority && candidate.order < apiRequestQueue[bestIndex].order)) bestIndex = index;
+        }
+        if (bestIndex >= 0) {
+            const next = apiRequestQueue.splice(bestIndex, 1)[0];
+            apiActiveRequests++;
             clearTimeout(next.timer);
             next.resolve(makeReleaseApiSlot());
-            return;
         }
-        apiActiveRequests = Math.max(0, apiActiveRequests - 1);
     };
 }
 
@@ -8495,6 +8594,7 @@ function fetchWithTimeoutNetwork(url, options = {}, timeout = PRICE_REQUEST_TIME
     const startedAt = Date.now();
 
     let shared = existing;
+    if (shared) apiTrafficStats.inFlightShares++;
     if (!shared) {
         shared = (async () => {
             let releaseSlot = null;
@@ -8504,12 +8604,16 @@ function fetchWithTimeoutNetwork(url, options = {}, timeout = PRICE_REQUEST_TIME
             const timeoutError = new Error(`API timeout after ${timeout}ms`);
             try {
                 try {
-                    releaseSlot = await acquireApiRequestSlot();
+                    releaseSlot = await acquireApiRequestSlot(apiRequestPriority(target, requestOptions));
                 } catch (queueError) {
                     recordApiDiagnostic({url: target, method: requestOptions.method, outcome: "queue-timeout", durationMs: Date.now() - startedAt, detail: queueError?.message || queueError});
                     throw queueError;
                 }
                 const operation = (async () => {
+                    const requestHeaders = requestOptions.headers instanceof Headers
+                        ? Array.from(requestOptions.headers.entries())
+                        : Object.entries(requestOptions.headers || {});
+                    const conditional = requestHeaders.some(([name]) => /^(if-none-match|if-modified-since)$/i.test(String(name)));
                     const response = await fetch(target, {
                         ...requestOptions,
                         cache: requestOptions.cache || "no-store",
@@ -8518,6 +8622,7 @@ function fetchWithTimeoutNetwork(url, options = {}, timeout = PRICE_REQUEST_TIME
                     // Buffer the complete body before clearing the timeout. The old
                     // implementation cleared its timer after headers, not after JSON/text.
                     const body = await response.arrayBuffer();
+                    recordApiTrafficNetwork(target, response.status, body.byteLength, conditional);
                     const headers = [];
                     response.headers?.forEach((value, name) => headers.push([name, value]));
                     return {
@@ -8567,10 +8672,12 @@ function fetchWithTimeout(url, options = {}, timeout = PRICE_REQUEST_TIMEOUT) {
     if (cached) {
         const age = now - cached.savedAt;
         if (age <= cached.ttl) {
+            apiTrafficStats.cacheHits++;
             recordApiDiagnostic({url: target, method, status: cached.snapshot.status, outcome: 'cache-hit', durationMs: 0, detail: `age=${age}ms`});
             return Promise.resolve(responseFromApiSnapshot(cached.snapshot));
         }
-        if (age <= cached.stale) {
+        if (cached.stale > 0 && age <= cached.stale) {
+            apiTrafficStats.staleHits++;
             recordApiDiagnostic({url: target, method, status: cached.snapshot.status, outcome: 'cache-stale', durationMs: 0, detail: `age=${age}ms; background refresh`});
             // Return usable cached data immediately; the next poll/consumer sees
             // the refreshed response. In-flight de-duplication prevents duplicate refreshes.
@@ -13859,8 +13966,9 @@ async function globalPulseCheckNotification(commodity, percent, currentPrice=nul
     globalPulseSaveAlertState();
 }
 async function fetchGlobalPulseJson(url, validatePayload = null, fallbackUrls = []){
-    const withFreshParam = base => base + (base.includes("?") ? "&" : "?") + "fresh=" + Date.now();
-    const directUrls = [withFreshParam(url), ...(Array.isArray(fallbackUrls) ? fallbackUrls.map(withFreshParam) : [])];
+    // Stable URLs let Matrix, Crossover and dashboard consumers share the same
+    // in-flight live quote without caching a delayed value between polling cycles.
+    const directUrls = [String(url), ...(Array.isArray(fallbackUrls) ? fallbackUrls.map(String) : [])];
     const requestUrls = [...directUrls, ...directUrls.map(target => `https://proxy.cors.dev/${target}`)];
     const response = await fetchWithFallback(
         requestUrls,
@@ -15348,8 +15456,7 @@ function globalPulseHistoryRecordFromWorker(text,group,key,symbol){
     return {...record,type:'history',group:wantedGroup,key:wantedKey,id:wantedKey,symbol:String(record.symbol||symbol),count:points.length,precision:0,history:points.map(point=>[point.t,point.v])};
 }
 async function globalPulseFetchHistoryWorker(url,label,timeoutMs=60000){
-    const target=url+(url.includes("?")?"&":"?")+"_manualCacheSync="+Date.now()+"_"+Math.random().toString(36).slice(2);
-    const response=await fetchWithTimeout(target,{method:"GET",headers:{Accept:"application/json, application/x-ndjson"},cache:"no-store"},timeoutMs);
+    const response=await window.rahHistoryFetch(url,timeoutMs);
     if(!response.ok)throw new Error(label+" Worker HTTP "+response.status);
     return await response.text();
 }
@@ -16177,10 +16284,11 @@ async function globalPulseTsetmcFetchQuote(instrument){
     if(!instrument||!/^[0-9]+$/.test(String(instrument.insCode||"")))throw new Error("TSETMC instrument code is missing");
     const code=String(instrument.insCode),cached=globalPulseTsetmcQuoteCache.get(code);
     if(cached&&Date.now()-cached.at<1200){
+        apiTrafficStats.sharedTseQuoteCacheHits++;
         const storedSymbol=String(instrument.symbol||"").trim(),storedName=String(instrument.name||"").trim();
         return {...cached.value,symbol:storedSymbol&&!/^\d+$/.test(storedSymbol)?storedSymbol:cached.value.symbol,name:storedName&&!/^\d+$/.test(storedName)&&!storedName.startsWith("کد TSETMC")?storedName:cached.value.name};
     }
-    if(globalPulseTsetmcQuoteInFlight.has(code))return globalPulseTsetmcQuoteInFlight.get(code);
+    if(globalPulseTsetmcQuoteInFlight.has(code)){apiTrafficStats.sharedTseQuoteInFlightShares++;return globalPulseTsetmcQuoteInFlight.get(code);}
     const task=(async()=>{
         let resolved={insCode:code,symbol:String(instrument.symbol||""),name:String(instrument.name||instrument.symbol||"")};
         try{
@@ -16718,48 +16826,26 @@ function startGlobalPulse(){
 ===================================================== */
 let countdownTimer =
     null;
+let dashboardNextTick=0;
+function checkDashboardDeadline(){
+    const now=Date.now();
+    if(now>=dashboardNextTick || dashboardNextTick-now>10000){
+        dashboardNextTick=now+10000;
+        // Each feed owns its in-flight guard. A slow dashboard must not delay signals.
+        for(const refresh of [loadUsdTxt,loadYekusd,loadDashboardData,loadCryptoSignals]){
+            Promise.resolve().then(()=>refresh()).catch(error=>console.warn('Refresh failed',error));
+        }
+    }
+    safeText('updateCountdown',Math.ceil((dashboardNextTick-now)/1000)+'s');
+}
+document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&countdownTimer)checkDashboardDeadline();
+});
 function startAutoRefresh() {
-    clearInterval(
-        countdownTimer
-    );
-    let seconds =
-        10;
-    safeText(
-        "updateCountdown",
-        seconds + "s"
-    );
-    countdownTimer =
-        setInterval(
-            async () => {
-                seconds--;
-                if (
-                    seconds <= 0
-                ) {
-                    seconds =
-                        10;
-                    try {
-                        // Keep the two top-of-page dollar prices at the front
-                        // of each refresh cycle; do not wait for other APIs.
-                        void Promise.allSettled([
-                            loadUsdTxt(),
-                            loadYekusd()
-                        ]);
-                        await loadDashboardData();
-                        await loadCryptoSignals();
-                    }
-                    catch (error) {
-                        console.error(
-                            error
-                        );
-                    }
-                }
-                safeText(
-                    "updateCountdown",
-                    seconds + "s"
-                );
-            },
-            1000
-        );
+    clearInterval(countdownTimer);
+    dashboardNextTick=Date.now()+10000;
+    checkDashboardDeadline();
+    countdownTimer=setInterval(checkDashboardDeadline,1000);
 }
 /* =====================================================
    CRYPTO PRICE
@@ -17001,7 +17087,7 @@ window.addEventListener(
 window.addEventListener("DOMContentLoaded", renderPageStatus);
 window.addEventListener("DOMContentLoaded", () => {
     loadFearGreedIndex();
-    setInterval(loadFearGreedIndex, FEAR_GREED_REFRESH_MS);
+    setInterval(() => { if (!document.hidden) void loadFearGreedIndex(); }, FEAR_GREED_REFRESH_MS);
 });
 /* =====================================================
    CRYPTO PORTFOLIO
@@ -17261,10 +17347,33 @@ async function getUnifiedCryptoPriceCore(coin, options = {}) {
     });
     throw new Error(`All crypto price sources unavailable for ${normalized}`);
 }
+const sharedCryptoQuotes = new Map();
+const sharedCryptoQuoteValues = new Map();
+const SHARED_CRYPTO_QUOTE_TTL_MS = 600;
 async function getUnifiedCryptoPrice(coin, options = {}) {
     const normalized = String(coin || "").replace(/[-_\/]/g, "").replace(/USDT$/i, "").toUpperCase();
     try {
-        const result = await getUnifiedCryptoPriceCore(coin, options);
+        const primary = options?.preferPrimary || cryptoFailoverStateFor(normalized).sourceIndex === 0;
+        const key = normalized + (primary ? ':primary' : ':fallback');
+        const cached = sharedCryptoQuoteValues.get(key);
+        if (cached && Date.now() - cached.at <= SHARED_CRYPTO_QUOTE_TTL_MS) {
+            apiTrafficStats.sharedCryptoQuoteCacheHits++;
+            clearPageIssue(`crypto-price:${normalized}`);
+            if (cached.value?.source && cached.value.source !== "mexc") setPageIssue(`crypto-source:${normalized}`, `MEXC unavailable; live price supplied by ${String(cached.value.source).toUpperCase()}`, "warn");
+            else clearPageIssue(`crypto-source:${normalized}`);
+            return cached.value;
+        }
+        let pending = sharedCryptoQuotes.get(key);
+        if (pending) apiTrafficStats.sharedCryptoQuoteInFlightShares++;
+        if (!pending) {
+            pending = getUnifiedCryptoPriceCore(coin, options).then(result => {
+                sharedCryptoQuoteValues.set(key, { value: result, at: Date.now() });
+                if (sharedCryptoQuoteValues.size > 80) sharedCryptoQuoteValues.delete(sharedCryptoQuoteValues.keys().next().value);
+                return result;
+            }).finally(() => sharedCryptoQuotes.delete(key));
+            sharedCryptoQuotes.set(key, pending);
+        }
+        const result = await pending;
         clearPageIssue(`crypto-price:${normalized}`);
         if (result?.source && result.source !== "mexc") {
             setPageIssue(`crypto-source:${normalized}`, `MEXC unavailable; live price supplied by ${String(result.source).toUpperCase()}`, "warn");
@@ -18976,7 +19085,7 @@ async function rfkjFetchChartAssetRows(asset){
         if(rows.length<30||latestAge>180000){
             const config=RFKJ_CHART_ASSET_CONFIG[asset];
             try{
-                const response=await fetchWithTimeout(config.url+(config.url.includes("?")?"&":"?")+"_matrix="+Date.now(),{method:"GET",cache:"no-store",headers:{"Accept":"application/json"}},10000);
+                const response=await window.rahHistoryFetch(config.url,10000);
                 if(!response.ok)throw new Error(`History HTTP ${response.status}`);
                 const remote=rfkjNormalizeChartAssetRows(rfkjChartAssetRows(await response.json()));
                 if(remote.length){
@@ -20418,27 +20527,30 @@ async function rfkjFetchOne(index,timeframe,notify=true){
         rfkjSaveState();
         syncNativeWidgetSnapshot();
         let dailyChangePercent=(data.dailyChangePercent===null||data.dailyChangePercent===undefined)?NaN:Number(data.dailyChangePercent);
-        if(!Number.isFinite(dailyChangePercent)&&!isTse&&!isChartAsset){
-            try{
-                if (!state.cycleDailyChangePromise) state.cycleDailyChangePromise = crossoverFetchDailyPercent(coin).catch(() => null);
-                dailyChangePercent = await state.cycleDailyChangePromise;
-            }catch(e){}
-        }
-        state.latestDailyChangePercent=Number.isFinite(Number(dailyChangePercent))?Number(dailyChangePercent):null;
         let price=Number(data.price);
         let priceRaw=(data.price===undefined||data.price===null)?null:String(data.price).trim();
         if(!isTse&&!isChartAsset){
             try{
+                // Fetch one shared quote first; reuse its price and 24h change
+                // instead of issuing a second MEXC request for the percentage.
                 if (!state.cyclePricePromise) state.cyclePricePromise = getUnifiedCryptoPrice(coin).catch(error => { console.warn(`Unified crypto price failed for ${coin}:`, error); return null; });
                 const unifiedPrice=await state.cyclePricePromise;
                 if(unifiedPrice && Number.isFinite(Number(unifiedPrice.price))&&Number(unifiedPrice.price)>0){
                     price=Number(unifiedPrice.price);
                     priceRaw=String(unifiedPrice.price);
                 }
+                if(!Number.isFinite(dailyChangePercent)&&Number.isFinite(Number(unifiedPrice?.changePct)))dailyChangePercent=Number(unifiedPrice.changePct);
             }catch(priceError){
                 console.warn(`Unified crypto price failed for ${coin}, keeping Signal Matrix worker price:`,priceError);
             }
+            if(!Number.isFinite(dailyChangePercent)){
+                try{
+                    if (!state.cycleDailyChangePromise) state.cycleDailyChangePromise = crossoverFetchDailyPercent(coin).catch(() => null);
+                    dailyChangePercent = await state.cycleDailyChangePromise;
+                }catch(e){}
+            }
         }
+        state.latestDailyChangePercent=Number.isFinite(Number(dailyChangePercent))?Number(dailyChangePercent):null;
         const previousPrice=Number(state.latestPrice);
         state.priceDirection=(Number.isFinite(previousPrice)&&Number.isFinite(price)&&price>0)
             ? (price>previousPrice?1:price<previousPrice?-1:0)
@@ -21517,7 +21629,7 @@ async function crossoverFetchOne(index,notify=true){
             price=Number(special?.price);
         } else {
             const unifiedPrice=await getUnifiedCryptoPrice(effectiveCoin);
-            data={updated:new Date(unifiedPrice.time).toISOString(),price:unifiedPrice.price,source:unifiedPrice.source};
+            data={updated:new Date(unifiedPrice.time).toISOString(),price:unifiedPrice.price,source:unifiedPrice.source,dailyChangePercent:unifiedPrice.changePct};
             price=Number(unifiedPrice.price);
         }
         if(!Number.isFinite(price)||price<=0)throw new Error("Invalid current price");
@@ -22054,6 +22166,7 @@ function scheduleCryptoPortfolioLiveRefresh(delay = CRYPTO_PORTFOLIO_LIVE_REFRES
     }
 
     cryptoPortfolioRefreshTimer = setTimeout(async () => {
+        if (document.hidden) return; // visibilitychange restarts this display-only timer
         try {
             await refreshCryptoPortfolioPricesLive();
         } catch (error) {
@@ -23096,7 +23209,7 @@ if (
           let responseText=null,payload=null,lastSourceError=null;
           for(const url of source.urls){
             try{
-              const response=await fetchWithTimeout(url+(url.includes('?')?'&':'?')+'_chartSync='+Date.now(),{method:'GET',headers:{'Accept':'application/json'},cache:'no-store'},15000);
+              const response=await window.rahHistoryFetch(url,15000);
               if(!response.ok)throw new Error('HTTP '+response.status);
               const candidateText=await response.text();
               const candidatePayload=key==='github'?financialRecordPayload(candidateText,'USD'):JSON.parse(candidateText);
@@ -23952,7 +24065,7 @@ if (
           let responseText=null,payload=null,lastSourceError=null;
           for(const url of source.urls){
             try{
-              const response=await fetchWithTimeout(url+(url.includes('?')?'&':'?')+'_chartSync='+Date.now(),{method:'GET',headers:{'Accept':'application/json'},cache:'no-store'},15000);
+              const response=await window.rahHistoryFetch(url,15000);
               if(!response.ok)throw new Error('HTTP '+response.status);
               const candidateText=await response.text();
               const candidatePayload=key==='github'?financialRecordPayload(candidateText,'COIN'):parseCoinHistoryResponse(candidateText);
@@ -24424,11 +24537,10 @@ chartEl.addEventListener('pointerdown',rahChartMarkPointerActive,{passive:true,c
 window.addEventListener('pointerup',rahChartReleasePointer,{passive:true,capture:true});
 window.addEventListener('pointercancel',rahChartReleasePointer,{passive:true,capture:true});
 chartEl.addEventListener('wheel',rahChartMarkWheelActive,{passive:true});
-function rahDisplayTarget(){return Math.min(candles.length,Math.max(50,RAH_CHART_PERFORMANCE.initialBars))}
+function rahDisplayTarget(){return candles.length}
 function rahDisplayReset(){rahDisplayLoading=false;const target=rahDisplayTarget();rahDisplayChunk=RAH_CHART_PERFORMANCE.olderPageBars;rahDisplayStart=Math.max(0,candles.length-target)}
-// Buffer the opening quote(s) until a history page arrives. Count timeframe
-// buckets, not ticks. Sparse feeds still open, at normal spacing, on timeout.
-let rahOpeningTF='',rahOpeningPhase='waiting',rahOpeningTimer=0;
+// Publish even a single cached candle before remote history arrives.
+let rahOpeningTF='',rahOpeningPhase='waiting';
 function rahViewReady(){return rahOpeningTF===currentTF&&rahOpeningPhase==='ready'}
 function rahOpeningMinimum(){return Math.max(12,Math.min(32,Math.ceil((chartEl.clientWidth||window.innerWidth||800)/24)))}
 function rahTimeIndex(t){
@@ -24471,32 +24583,17 @@ function rahBindOpeningSeries(series){
  const set=series.setData.bind(series),tick=series.update.bind(series);
  function commit(data){
   if(rahOpeningTF!==currentTF||!data.length){
-   clearTimeout(rahOpeningTimer);rahOpeningTimer=0;
    rahOpeningTF=currentTF;rahOpeningPhase='waiting';
    if(!data.length){set([]);return}
   }
-  const enough=candles.length-rahDisplayStart>=rahOpeningMinimum();
-  if(!enough&&rahOpeningPhase!=='sparse'){
-   if(rahOpeningPhase==='ready'||series.data().length)set([]);
-   rahOpeningPhase='waiting';
-   if(!rahOpeningTimer)rahOpeningTimer=setTimeout(()=>{
-    rahOpeningTimer=0;
-    if(rahOpeningTF!==currentTF||!candles.length||!mainSeries)return;
-    rahOpeningPhase='sparse';
-    mainSeries.setData(rahDisplayMainData());
-    applyIndicators();updateCandleTimer();
-   },1800);
-   return;
-  }
   const opening=!rahViewReady();
-  clearTimeout(rahOpeningTimer);rahOpeningTimer=0;
   if(opening){
    const spacing=$('charttype')?.value==='renko'?14:(chartEl.clientWidth<600?6:8);
    chart.timeScale().applyOptions({barSpacing:spacing,rightOffset:5});
    chart.priceScale('right').applyOptions({autoScale:true});
   }
   set(data);
-  if(opening&&enough){
+  if(opening){
    rahOpeningPhase='ready';
    if(rahLoadRestorePending)rahTryRestoreOnLoad();
   }
@@ -24660,9 +24757,9 @@ function rahDisplayHydrateCacheOnly(){
     // cached records available for the next paging operation.
     let nextStart=Number.isFinite(oldFirst)?candles.findIndex(c=>Number(c.time)>=oldFirst):Math.max(0,candles.length-rahDisplayTarget());
     if(nextStart<0)nextStart=0;
-    rahDisplayStart=nextStart;
+    rahDisplayStart=0;
     try{mainSeries.setData(rahDisplayMainData());for(const indicatorSeries of seriesList){if(indicatorSeries.__rahFullData)indicatorSeries.setData(rahDisplayFilter(indicatorSeries.__rahFullData))}}catch(error){console.warn('RAHDATA cached-history display merge failed',error)}
-    try{rahDisplayRestoreScale(snapshot,0)}catch{}
+    try{rahDisplayRestoreScale(snapshot,nextStart)}catch{}
     update();
    }
    rahDisplayCacheReady=true;
@@ -26432,7 +26529,7 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
   if(force||!cached||Date.now()-cached.at>30000){
    if(!symbolRemoteRecordsInFlight.has(url)){
     const task=(async()=>{
-     const response=await fetchWithTimeout(url+(url.includes('?')?'&':'?')+'_rahdataHistory='+Date.now(),{method:'GET',headers:{Accept:'application/x-ndjson, application/json'},cache:'no-store'},20000);
+     const response=await window.rahHistoryFetch(url,20000);
      if(!response.ok)throw new Error('History HTTP '+response.status);
      const body=await response.text();
      let records=parseLineHistoryRecords(body);
@@ -26458,6 +26555,7 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
   try{state=JSON.parse(localStorage.getItem(marker)||'{}')}catch{}
   if(!force&&item.type!=='tse'&&Number(state.checkedAt)>0&&now-Number(state.checkedAt)<(Array.isArray(state.errors)&&state.errors.length?15000:30000))return 0;
   if(symbolRemoteSyncInFlight.has(item.key))return symbolRemoteSyncInFlight.get(item.key);
+  let sourceBackgroundPending=false;
   const task=(async()=>{
    if(item.type==='twelve'){
     const apiKey=String(localStorage.getItem('rahdata_twelve_api_key')||'').trim();if(!apiKey)throw new Error('Twelve Data API key is not configured');
@@ -26476,25 +26574,76 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
    if(recordUrl)sourceGroups.push({name:'Record GitHub/Arvan',urls:[recordUrl,recordBackupUrl].filter(Boolean)});
    if(item.type==='crypto'||item.type==='commodity')sourceGroups.push({name:'history Worker',urls:[CRYPTO_SYMBOL_HISTORY_WORKER_URL+'?symbol='+encodeURIComponent(String(item.symbol||'').trim().toUpperCase())]});
    let added=0,success=0;const errors=[];
-   for(const source of sourceGroups){
-    let sourceSucceeded=false,lastSourceError=null;
-    for(const url of source.urls){
-     try{
-      const record=await fetchHistoryRecord(url,item.key,item.symbol,force);
-      if(!record)throw new Error('No history record for '+item.key);
-      const recordKey=String(record.key||''),recordGroup=String(record.group||'').toUpperCase(),recordSymbol=String(record.symbol||'').trim().toUpperCase(),expectedSymbol=String(item.symbol||'').trim().toUpperCase();
-      if(recordKey!==String(item.key)||!recordSymbol||!expectedSymbol||recordSymbol!==expectedSymbol||recordGroup==='USD'||recordKey==='dollar'||recordSymbol==='USD'||recordSymbol==='DOLLAR')throw new Error('Rejected foreign or unlabelled history record for '+item.key);
-      const points=decodeLineHistoryRecord(record);if(!points.length)throw new Error('No valid price points for '+item.key);
-      await saveSymbolChartPoints(item.key,points,item.symbol||record.symbol);added+=points.length;success++;sourceSucceeded=true;break;
-     }catch(error){lastSourceError=error;console.warn('Rahdata remote history source failed',url,item.key,error);}
+   const workerPreferredMinutes=new Set();
+   const pullSource=async source=>{ 
+    let lastSourceError=null;
+    // GitHub/Arvan are mirrors of the same Record file. A short hedge lets
+    // the healthy mirror win without making every slow request serial.
+    let record=null,selectedUrl='';
+    try{
+     if(source.urls.length>1){
+      let backupTimer=0,backupStarted=false,resolveBackup,rejectBackup;
+      const primary=fetchHistoryRecord(source.urls[0],item.key,item.symbol,force).then(value=>({value,url:source.urls[0]}));
+      const backup=new Promise((resolve,reject)=>{resolveBackup=resolve;rejectBackup=reject;backupTimer=setTimeout(()=>{if(backupStarted)return;backupStarted=true;fetchHistoryRecord(source.urls[1],item.key,item.symbol,force).then(value=>resolve({value,url:source.urls[1]}),reject)},500)});
+      primary.then(()=>{if(!backupStarted)clearTimeout(backupTimer)},()=>{if(!backupStarted){backupStarted=true;clearTimeout(backupTimer);fetchHistoryRecord(source.urls[1],item.key,item.symbol,force).then(value=>resolveBackup({value,url:source.urls[1]}),rejectBackup)}});
+      try{const winner=await Promise.any([primary,backup]);record=winner.value;selectedUrl=winner.url}
+      finally{clearTimeout(backupTimer)}
+     }else{
+      selectedUrl=source.urls[0]||'';
+      record=await fetchHistoryRecord(selectedUrl,item.key,item.symbol,force);
+     }
+     if(!record)throw new Error('No history record for '+item.key);
+     const recordKey=String(record.key||''),recordGroup=String(record.group||'').toUpperCase(),recordSymbol=String(record.symbol||'').trim().toUpperCase(),expectedSymbol=String(item.symbol||'').trim().toUpperCase();
+     if(recordKey!==String(item.key)||!recordSymbol||!expectedSymbol||recordSymbol!==expectedSymbol||recordGroup==='USD'||recordKey==='dollar'||recordSymbol==='USD'||recordSymbol==='DOLLAR')throw new Error('Rejected foreign or unlabelled history record for '+item.key);
+     let points=decodeLineHistoryRecord(record);if(!points.length)throw new Error('No valid price points for '+item.key);
+     if(source.name==='history Worker'){
+      // Preserve the established Worker-over-Record precedence for duplicate
+      // minute timestamps even though both sources now run in parallel.
+      for(const point of points)workerPreferredMinutes.add(Math.floor(Number(point.t)/60000)*60000);
+     }else if(workerPreferredMinutes.size){
+      points=points.filter(point=>!workerPreferredMinutes.has(Math.floor(Number(point.t)/60000)*60000));
+     }
+     if(points.length)await saveSymbolChartPoints(item.key,points,item.symbol||record.symbol);
+     return {added:points.length,source:source.name};
+    }catch(error){
+     lastSourceError=error;
+     console.warn('Rahdata remote history source failed',selectedUrl||source.urls[0],item.key,error);
+     throw new Error(source.name+': '+String(lastSourceError?.message||lastSourceError||'no valid source'));
     }
-    if(!sourceSucceeded)errors.push(source.name+': '+String(lastSourceError&&lastSourceError.message||lastSourceError||'no valid source'));
+   };
+   // Worker history and Record mirrors are independent sources. Request them
+   // together so a slow/missing Record file cannot hold back a fast Worker.
+   const sourceTasks=sourceGroups.map(pullSource);
+   sourceBackgroundPending=true;
+   const sourceBackgroundCompletion=Promise.allSettled(sourceTasks).then(sourceResults=>{
+    for(let i=0;i<sourceResults.length;i++){
+     const result=sourceResults[i];
+     if(result.status==='fulfilled'){success++;added+=Number(result.value?.added)||0}
+     else errors.push(String(result.reason?.message||result.reason||sourceGroups[i]?.name||'history source failed'));
+    }
+    try{localStorage.setItem(marker,JSON.stringify({checkedAt:Date.now(),success,added,errors:errors.slice(0,3)}))}catch{}
+    sourceBackgroundPending=false;
+    if(symbolRemoteSyncInFlight.get(item.key)===task)symbolRemoteSyncInFlight.delete(item.key);
+    return {success,added,errors};
+   });
+   // Resolve as soon as one validated source has been merged. Remaining
+   // sources continue in the background and can repair/extend this history.
+   try{
+    const first=await Promise.any(sourceTasks);
+    void sourceBackgroundCompletion;
+    return Number(first?.added)||0;
+   }catch(firstError){
+    const final=await sourceBackgroundCompletion;
+    throw new Error(final.errors.join(' | ')||String(firstError?.message||firstError||'No history source succeeded'));
    }
-   try{localStorage.setItem(marker,JSON.stringify({checkedAt:Date.now(),success,added,errors:errors.slice(0,3)}))}catch{}
-   return added;
   })();
   symbolRemoteSyncInFlight.set(item.key,task);
-  try{return await task}finally{if(symbolRemoteSyncInFlight.get(item.key)===task)symbolRemoteSyncInFlight.delete(item.key)}
+  try{return await task}finally{
+   // Crypto source groups may outlive the first successful source; their
+   // completion handler owns cleanup in that case. Early TSE/Twelve returns
+   // and fully completed source sets are cleaned up here.
+   if(symbolRemoteSyncInFlight.get(item.key)===task&&!sourceBackgroundPending)symbolRemoteSyncInFlight.delete(item.key);
+  }
  }
  async function compactAllSymbolChartCaches(){
   await Promise.all([...symbolChartWriteQueues.values()].map(task=>task.catch(()=>{})));
@@ -26589,7 +26738,54 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
   await Promise.all(points.map(point=>saveSymbolChartLivePoint(point.key,point,point.symbol).catch(e=>{console.warn('Symbol live quote cache write failed',point.key,e);return false})));
   return points.length;
  }
- async function fetchCryptoSymbolKlines(symbol,interval,limit){const baseSymbol=String(symbol).toUpperCase().replace(/USDT$/,'');const tf=interval==='1m'?'1m':interval==='5m'?'5m':interval==='15m'?'15m':interval==='30m'?'30m':interval==='1h'?'1h':interval==='4h'?'4h':'1d';const encoded=encodeURIComponent(baseSymbol+'USDT'),mexc='https://api.mexc.com/api/v3/klines?symbol='+encoded+'&interval='+interval+'&limit='+limit;const viaBiquote=async()=>{const payload=await rahLiveFetchJson('https://biquote.io/api/'+encodeURIComponent(baseSymbol+'USD')+'/ohlc?interval='+tf+'&limit='+encodeURIComponent(limit),5000);const bars=Array.isArray(payload&&payload.bars)?payload.bars:[];const pts=bars.map(bar=>({t:Date.parse(bar.openTime),v:Number(bar.close)})).filter(p=>Number.isFinite(p.t)&&p.t>0&&Number.isFinite(p.v)&&p.v>0);if(!pts.length)throw new Error('Biquote returned no bars');return pts};const viaMexc=async url=>{const response=await fetchWithTimeout(url,{method:'GET',headers:{Accept:'application/json'},cache:'no-store'},5000);if(!response.ok)throw new Error('MEXC kline HTTP '+response.status);const data=await response.json();if(!Array.isArray(data))throw new Error('Invalid MEXC kline payload');const pts=data.map(row=>({t:Number(row[0]),v:Number(row[4])})).filter(p=>Number.isFinite(p.t)&&p.t>0&&Number.isFinite(p.v)&&p.v>0);if(!pts.length)throw new Error('MEXC returned no bars');return pts};const primary=viaBiquote();let backupTimer=0,backupStarted=false;const backup=new Promise((resolve,reject)=>{const start=()=>{if(backupStarted)return;backupStarted=true;clearTimeout(backupTimer);viaMexc(mexc).then(resolve,reject)};backupTimer=setTimeout(start,1200);primary.catch(start)});try{return await Promise.any([primary,backup])}catch(error){console.warn('Crypto OHLC primary sources failed:',error)}try{return await viaMexc('https://proxy.cors.dev/'+mexc)}catch(error){console.warn('MEXC history fallback:',error)}throw new Error('Free crypto OHLC history unavailable');}
+ async function fetchCryptoSymbolKlines(symbol,interval,limit){
+  const baseSymbol=String(symbol).toUpperCase().replace(/USDT$/,'');
+  const requestKey=baseSymbol+'|'+String(interval)+'|'+String(limit);
+  if(cryptoKlineInFlight.has(requestKey))return cryptoKlineInFlight.get(requestKey);
+  const task=(async()=>{
+   const tf=interval==='1m'?'1m':interval==='5m'?'5m':interval==='15m'?'15m':interval==='30m'?'30m':interval==='1h'?'1h':interval==='4h'?'4h':'1d';
+   const encoded=encodeURIComponent(baseSymbol+'USDT');
+   const mexc='https://api.mexc.com/api/v3/klines?symbol='+encoded+'&interval='+interval+'&limit='+limit;
+   const viaBiquote=async()=>{
+    const payload=await rahLiveFetchJson('https://biquote.io/api/'+encodeURIComponent(baseSymbol+'USD')+'/ohlc?interval='+tf+'&limit='+encodeURIComponent(limit),5000);
+    const bars=Array.isArray(payload&&payload.bars)?payload.bars:[];
+    const pts=bars.map(bar=>({t:Date.parse(bar.openTime),v:Number(bar.close)})).filter(p=>Number.isFinite(p.t)&&p.t>0&&Number.isFinite(p.v)&&p.v>0);
+    if(!pts.length)throw new Error('Biquote returned no bars');
+    return pts;
+   };
+   const viaMexc=async url=>{
+    const response=await fetchWithTimeout(url,{method:'GET',headers:{Accept:'application/json'},cache:'no-store'},5000);
+    if(!response.ok)throw new Error('MEXC kline HTTP '+response.status);
+    const data=await response.json();
+    if(!Array.isArray(data))throw new Error('Invalid MEXC kline payload');
+    const pts=data.map(row=>({t:Number(row[0]),v:Number(row[4])})).filter(p=>Number.isFinite(p.t)&&p.t>0&&Number.isFinite(p.v)&&p.v>0);
+    if(!pts.length)throw new Error('MEXC returned no bars');
+    return pts;
+   };
+   const primary=viaBiquote();
+   let backupTimer=0,backupStarted=false;
+   const startBackup=()=>{
+    if(backupStarted)return;
+    backupStarted=true;
+    clearTimeout(backupTimer);
+    void viaMexc(mexc).then(resolveBackup,rejectBackup);
+   };
+   let resolveBackup,rejectBackup;
+   const backup=new Promise((resolve,reject)=>{resolveBackup=resolve;rejectBackup=reject;backupTimer=setTimeout(startBackup,400);});
+   // If Biquote fails, do not wait for the hedge delay. If it succeeds first,
+   // cancel the MEXC request so fast symbols do not trigger needless traffic.
+   primary.then(()=>{if(!backupStarted)clearTimeout(backupTimer);},startBackup);
+   try{
+    return await Promise.any([primary,backup]);
+   }catch(error){
+    console.warn('Crypto OHLC primary sources failed:',baseSymbol,error);
+    try{return await viaMexc('https://proxy.cors.dev/'+mexc)}
+    catch(proxyError){console.warn('MEXC history fallback:',baseSymbol,proxyError);throw new Error('Free crypto OHLC history unavailable for '+baseSymbol)}
+   }finally{clearTimeout(backupTimer)}
+  })();
+  cryptoKlineInFlight.set(requestKey,task);
+  try{return await task}finally{if(cryptoKlineInFlight.get(requestKey)===task)cryptoKlineInFlight.delete(requestKey)}
+ }
  async function backfillSymbolHistory(item,force=false){
   if(!item)return;
   const marker='rahdata_symbol_backfill_v3:'+item.key,now=Date.now();let state={};
@@ -26629,6 +26825,8 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
   }
  }
  let activeSymbolDataGeneration=0,activeSymbolHistorySyncTimer=null,activeSymbolSelectedTimeframe='1';
+ // Share identical crypto-kline requests across charts/panes and concurrent refreshes.
+ const cryptoKlineInFlight=new Map();
  async function sendActiveSymbolTseBars(item,timeframe,generation=activeSymbolDataGeneration,targetFrame=frame){
   if(!item||item.type!=='tse'||!item.insCode||!targetFrame?.contentWindow)return 0;
   const requested=String(timeframe||'1');
@@ -26941,6 +27139,7 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
   }catch(error){console.warn('RAHDATA daily OHLC history unavailable',item.key,error);return 0}
  }
 
+ const warmChartHistory=new Map();
  function sendActiveSymbolData(timeframe=rahMultiTimeframe(frame),force=false){
   const item=activeSymbol,targetFrame=frame;if(!item||!targetFrame?.contentWindow)return Promise.resolve(false);
   const generation=++activeSymbolDataGeneration;
@@ -26949,12 +27148,22 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
   activeSymbolSelectedTimeframe=selectedTimeframe;
   startActiveSymbolLive(item);
   const isCurrent=()=>generation===activeSymbolDataGeneration&&frame===targetFrame&&current==='symbol'&&activeSymbol?.key===item.key&&overlay.classList.contains('open')&&targetFrame?.contentWindow;
+  const publish=records=>{
+   targetFrame.contentWindow.postMessage({type:'rahdata-symbol-data',key:item.key,name:item.name,symbol:item.symbol,records},'*');
+   if(records.length){targetFrame.dataset.rahdataHistorySymbolKey=item.key;targetFrame.dataset.rahdataHistoryLoaded='1';}
+  };
+  const warm=warmChartHistory.get(item.key);
+  if(isCurrent()&&warm&&warm.symbol===item.symbol)publish(warm.records);
   const send=async()=>{
    if(!isCurrent())return false;
    const records=await readSymbolChartPoints(item.key);
    if(!isCurrent())return false;
-   targetFrame.contentWindow.postMessage({type:'rahdata-symbol-data',key:item.key,name:item.name,symbol:item.symbol,records},'*');
-   if(records.length){targetFrame.dataset.rahdataHistorySymbolKey=item.key;targetFrame.dataset.rahdataHistoryLoaded='1';}
+   if(records.length){
+    warmChartHistory.delete(item.key);
+    warmChartHistory.set(item.key,{symbol:item.symbol,records});
+    if(warmChartHistory.size>4)warmChartHistory.delete(warmChartHistory.keys().next().value);
+   }
+   if(records.length||!warm)publish(records);
    return records.length>0;
   };
   return (async()=>{
@@ -26966,7 +27175,7 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
    if(!isCurrent())return false;
    if((item.type==='crypto'&&(selectedTimeframe==='D'||selectedTimeframe==='W'))||(item.type==='commodity'&&selectedTimeframe==='D'))void sendActiveSymbolDailyOhlc(item,generation);
    activeSymbolHistorySyncTimer=setInterval(async()=>{
-    if(!isCurrent())return;
+    if(!isCurrent()||document.hidden)return;
     try{await syncSymbolHistoryFromRemote(item,false);if(!isCurrent())return;if(item.type==='tse')await sendActiveSymbolTseBars(item,selectedTimeframe,generation);if(isCurrent())await send();if(isCurrent()&&((item.type==='crypto'&&(activeSymbolSelectedTimeframe==='D'||activeSymbolSelectedTimeframe==='W'))||(item.type==='commodity'&&activeSymbolSelectedTimeframe==='D')))await sendActiveSymbolDailyOhlc(item,generation)}
     catch(error){console.warn('Background symbol history refresh failed',item.key,error)}
    },60000);
@@ -26976,14 +27185,26 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
    const refreshCachedSymbol=async()=>{
     if(!isCurrent())return;
     try{
-     if(item.type==='crypto'){await backfillSymbolHistory(item,force===true);if(!isCurrent())return;await send();if(!isCurrent())return}
+     // Do not serialize crypto backfill behind Record/Worker history checks.
+     // Each source starts immediately; whichever finishes first is published
+     // to the chart, while the other source can still add/repair older candles.
+     const historyJobs=[];
+     if(item.type==='crypto')historyJobs.push(backfillSymbolHistory(item,force===true));
+     historyJobs.push(syncSymbolHistoryFromRemote(item,force===true));
+     const publishOnCompletion=historyJobs.map(job=>Promise.resolve(job).then(async()=>{
+      if(isCurrent())await send();
+     }).catch(error=>console.warn('Parallel symbol history source failed',item.key,error)));
+     if(publishOnCompletion.length)await Promise.race(publishOnCompletion);
+     await Promise.allSettled(publishOnCompletion);
+     if(!isCurrent())return;
      await sampleSymbolPrices();if(!isCurrent())return;
-     await syncSymbolHistoryFromRemote(item,force===true);if(!isCurrent())return;
      if(item.type==='tse')await sendActiveSymbolTseBars(item,selectedTimeframe,generation);
-     await send();if(!isCurrent())return;
-     await backfillSymbolHistory(item,force===true);if(!isCurrent())return;
-     const refreshed=await send();if(refreshed&&isCurrent()){targetFrame.dataset.rahdataHistorySymbolKey=item.key;targetFrame.dataset.rahdataHistoryLoaded='1';}
-     if((item.type==='crypto'&&(activeSymbolSelectedTimeframe==='D'||activeSymbolSelectedTimeframe==='W'))||(item.type==='commodity'&&activeSymbolSelectedTimeframe==='D'))await sendActiveSymbolDailyOhlc(item,generation);
+     const refreshed=await send();
+     if(refreshed&&isCurrent()){
+      targetFrame.dataset.rahdataHistorySymbolKey=item.key;
+      targetFrame.dataset.rahdataHistoryLoaded='1';
+     }
+     if((item.type==='crypto'&&(activeSymbolSelectedTimeframe==='D'||activeSymbolSelectedTimeframe==='W'))||(item.type==='commodity'&&activeSymbolSelectedTimeframe==='D'))void sendActiveSymbolDailyOhlc(item,generation);
     }catch(error){console.warn('Could not refresh Rahdata symbol history',item.key,error);try{await send()}catch{}}
    };
    if('requestIdleCallback'in window)requestIdleCallback(()=>{void refreshCachedSymbol()},{timeout:250});
@@ -27020,8 +27241,10 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
  let rahLiveTimer=null,rahLiveGeneration=0,rahLiveSocket=null,rahLiveMexcSocket=null,rahLiveSiftingSocket=null,rahLiveLastRestAt=0,rahLiveBusy=false;
  let rahLiveSiftingPingTimer=null,rahLiveReconnectTimer=null,rahLiveMexcReconnectTimer=null,rahLiveMexcPingTimer=null,rahLiveReconnectAttempt=0,rahLiveMexcReconnectAttempt=0;
  const rahLiveLastAccepted=new Map(),rahLiveLastCacheAt=new Map(),rahLiveLastHistoryMinute=new Map();
- function stopActiveSymbolLive(){
-  if(activeSymbolHistorySyncTimer){clearInterval(activeSymbolHistorySyncTimer);activeSymbolHistorySyncTimer=null}
+ function stopActiveSymbolLive(options={}){
+  // Hiding the app pauses chart-only streams/polls but leaves the selected
+  // symbol's history scheduler attached so it can resume without losing state.
+  if(!options?.preserveHistorySync&&activeSymbolHistorySyncTimer){clearInterval(activeSymbolHistorySyncTimer);activeSymbolHistorySyncTimer=null}
   rahLiveGeneration++;
   if(rahLiveTimer){clearInterval(rahLiveTimer);rahLiveTimer=null}
   if(rahLiveReconnectTimer){clearTimeout(rahLiveReconnectTimer);rahLiveReconnectTimer=null}
@@ -27283,7 +27506,7 @@ async function rahLiveCommodity(item,generation){
   }catch(error){failedQuote();throw error}finally{if(generation===rahLiveGeneration)rahLiveBusy=false}
  }
  function startActiveSymbolLive(item){
-  stopActiveSymbolLive();if(!item)return;const generation=rahLiveGeneration;rahLiveLastRestAt=0;
+  stopActiveSymbolLive({preserveHistorySync:true});if(!item||document.hidden)return;const generation=rahLiveGeneration;rahLiveLastRestAt=0;
   // One free, unauthenticated SignalR stream for crypto and commodities.
   // Historical OHLC is loaded separately; live ticks update the open candle.
   if(item.type==='crypto'){
@@ -27427,8 +27650,8 @@ async function rahLiveCommodity(item,generation){
   const prior=rahMainChartLastSent[mode];if(prior===price)return;rahMainChartLastSent[mode]=price;
   try{target.contentWindow.postMessage({type:'rahdata-main-live',chartKey:mode,mode,v:price,t:Date.now()},'*')}catch{}
  }
- setInterval(sendRahMainChartLiveQuote,1000);
- setInterval(sampleSymbolPrices,SYMBOL_CHART_SAMPLE_MS);setTimeout(sampleSymbolPrices,2500);document.addEventListener('visibilitychange',()=>{if(!document.hidden){sampleSymbolPrices();if(current==='symbol'&&activeSymbol)void runActiveSymbolLive(activeSymbol,rahLiveGeneration)}});
+ setInterval(()=>{if(!document.hidden)sendRahMainChartLiveQuote()},1000);
+ setInterval(()=>{if(!document.hidden)void sampleSymbolPrices()},SYMBOL_CHART_SAMPLE_MS);setTimeout(()=>{if(!document.hidden)void sampleSymbolPrices()},2500);document.addEventListener('visibilitychange',()=>{if(document.hidden){stopActiveSymbolLive({preserveHistorySync:true});return;}void sampleSymbolPrices();if(current==='symbol'&&activeSymbol)startActiveSymbolLive(activeSymbol)});
  function close(){if(current==='symbol'&&activeSymbol)activeSymbolDataGeneration++;stopActiveSymbolLive();overlay.classList.remove('open');overlay.setAttribute('aria-hidden','true');saveOverlayState(false);if(rahMultiShellMode&&rahMultiShellFrame)rahMultiShellFrame.style.display='none';else if(frame)frame.style.display='none'}
  const RAH_SHADI_UNREAD_KEY='shadi_chat_unread_count_v1';
  let rahdataShadiUnreadCount=0;
@@ -27721,7 +27944,13 @@ async function rahLiveCommodity(item,generation){
  const CHAT_WS_URL='wss://crypto-signal-chat.rxw.workers.dev/ws';
  const ARVAN_BASE='https://shadi-chat.mimabdibcc-4uywm.arvanedge.ir';
  const SERVER_KEY='shadi_chat_selected_server_v3';
- let selectedServer='arvan';try{const savedServer=localStorage.getItem(SERVER_KEY);if(savedServer==='arvan'||savedServer==='cloudflare')selectedServer=savedServer}catch(_){}
+ // Cloudflare is the default only on first use. Keep the user's last explicit
+ // choice across refreshes and app restarts.
+ let selectedServer='cloudflare';
+ try {
+  const savedServer=localStorage.getItem(SERVER_KEY);
+  if(savedServer==='arvan'||savedServer==='cloudflare') selectedServer=savedServer;
+ } catch(_) {}
  let arvanController=null,sendInProgress=false;
  const DECRYPT_FAILURE_TEXT='رمزگشایی ناموفق؛ کلید گروه یکسان نیست یا پیام آسیب دیده است.';
  let hideDecryptFailureMessages=true;
@@ -28406,19 +28635,15 @@ async function rahLiveCommodity(item,generation){
  async function fetchMessages(insCode){
   let lastError=null;
   for(const base of endpoints){
-   const controller=typeof AbortController!=='undefined'?new AbortController():null;
-   const timer=controller?setTimeout(()=>controller.abort(),8000):null;
    try{
-    const response=await fetch(base+encodeURIComponent(String(insCode))+'?t='+Date.now(),{
-     method:'GET',headers:{Accept:'application/json'},cache:'no-store',credentials:'omit',
-     ...(controller?{signal:controller.signal}:{})
-    });
+    const response=await fetchWithTimeoutNetwork(base+encodeURIComponent(String(insCode)),{
+     method:'GET',headers:{Accept:'application/json'},cache:'no-store',credentials:'omit'
+    },8000);
     if(!response.ok)throw new Error('TSETMC HTTP '+response.status);
     const data=await response.json();
     if(!Array.isArray(data?.msg))throw new Error('TSETMC message list is unavailable');
     return data.msg;
    }catch(error){lastError=error;}
-   finally{if(timer)clearTimeout(timer);}
   }
   throw lastError||new Error('TSETMC supervisor API unavailable');
  }
