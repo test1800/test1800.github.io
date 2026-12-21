@@ -28706,12 +28706,13 @@ async function rahLiveCommodity(item,generation){
   box.addEventListener('change',()=>wrap.classList.toggle('is-selected',box.checked));
   footer.insertBefore(box,footer.firstChild);wrap.__cscMessage=message;
  }
- function deleteSelectedMessages(){
+ async function deleteSelectedMessages(){
   if(!canManageChatMessages()){setStatus('برای حذف پیام باید ابتدا با کلید ورود داشبورد وارد شوید.',false);return}
   const selected=Array.from(messagesEl.querySelectorAll('.csc-msg.is-selected')).filter(node=>node.__cscMessage?.id);
   if(!selected.length){setStatus('ابتدا پیام‌های موردنظر را انتخاب کنید.',connected);return}
   const arvanLocalOnly=selectedServer==='arvan';
   if(!confirm(arvanLocalOnly?'تعداد '+selected.length+' پیام از این دستگاه و حافظه محلی حذف شود؟\nاین حذف برای سایر دستگاه‌ها اعمال نمی‌شود.':'تعداد '+selected.length+' پیام برای همه کاربران حذف شود؟'))return;
+  if(selected.some(n=>n.__shadiFileMeta)&&!await deleteStoredChatFiles(selected))return;
   if(arvanLocalOnly){
    const ids=selected.map(node=>String(node.__cscMessage.id));
    ids.forEach(id=>hideMessage(id));
@@ -28820,7 +28821,7 @@ async function rahLiveCommodity(item,generation){
    const meta=document.createElement('div');meta.className='csc-msg-meta';
    const who=document.createElement('span');who.className='csc-msg-name';who.textContent=m.name||'Trader';meta.append(who);bubble.append(meta);
   }
-  const body=document.createElement('div');body.className='csc-msg-text'+(isStickerOnly?' csc-msg-sticker-art':'');const fileMeta=problem?'':parseShadiFileMessage(displayText);if(fileMeta){body.classList.add('csc-file-message');renderShadiFileCard(body,fileMeta)}else{body.textContent=String(displayText||'').slice(0,1000)}
+  const body=document.createElement('div');body.className='csc-msg-text'+(isStickerOnly?' csc-msg-sticker-art':'');const fileMeta=problem?'':parseShadiFileMessage(displayText);if(fileMeta){wrap.__shadiFileMeta=fileMeta;body.classList.add('csc-file-message');renderShadiFileCard(body,fileMeta)}else{body.textContent=String(displayText||'').slice(0,1000)}
   const footer=document.createElement('div');footer.className='csc-msg-footer';
   const when=document.createElement('span');when.className='csc-msg-time';when.textContent=timeLabel(m.ts||Date.now());footer.append(when);
   bubble.append(body,footer);wrap.append(bubble);updateMessageSelectionUI(wrap,m);
@@ -28937,6 +28938,32 @@ async function rahLiveCommodity(item,generation){
  }
  function scheduleReconnect(){if(retryTimer)return;retryTimer=setTimeout(()=>{retryTimer=null;retryDelay=Math.min(30000,Math.round(retryDelay*1.6));connect()},retryDelay)}
  async function enqueueEncryptedChatPayload(payload,preview){const name=(nameEl.value.trim()||'Trader').slice(0,24);if(outbox.length>=MAX_OUTBOX){chatIssue('queue');setStatus('صف ارسال پر است؛ پس از ارسال پیام‌های قبلی دوباره تلاش کنید.',connected);return false}const item={clientMessageId:makeMessageId(),name,text:await e2eeEncrypt(String(payload)),preview:String(preview||'پیام رمزنگاری‌شده').slice(0,180),createdAt:Date.now(),keyValid:true};chatOK('crypto');outbox.push(item);if(!await persistOutbox()){outbox.pop();checkQueue();throw new Error('ذخیره پیام رمز‌شده در دستگاه ناموفق بود.')}safeStore.set('csc_chat_name',name);renderPendingMessage(item);updateQueueStatus();connect();pumpOutbox();return true}
+
+ // File deletion receipts stay on the device that uploaded the file.
+ function rememberFileDeleteReceipt(uploaded){
+  if(!uploaded?.delete_receipt)return;
+  try{localStorage.setItem('shadi_file_delete_v1:'+uploaded.file_id,uploaded.delete_receipt)}catch(_){throw new Error('ذخیره رسید حذف فایل در این دستگاه ممکن نشد.')}
+ }
+ async function deleteStoredChatFiles(nodes){
+  const files=nodes.filter(n=>n.__shadiFileMeta);
+  if(!files.length)return true;
+  const items=[];
+  for(const node of files){
+   const id=node.__shadiFileMeta.fileId;
+   let receipt='';try{if(localStorage.getItem('shadi_file_deleted_v1:'+id)==='1')continue;receipt=localStorage.getItem('shadi_file_delete_v1:'+id)||''}catch(_){}
+   if(!receipt){setStatus('رسید حذف این فایل در این دستگاه موجود نیست؛ فایل از PostFile حذف نشد.',false);return false}
+   items.push({id,receipt});
+  }
+  for(const item of items){
+   try{
+    const result=await fileRequest('/files/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({file_id:item.id,receipt:item.receipt})},r=>r.json());
+    if(result?.deleted!==true)throw new Error('حذف تأیید نشد');
+    try{localStorage.setItem('shadi_file_deleted_v1:'+item.id,'1');localStorage.removeItem('shadi_file_delete_v1:'+item.id)}catch(_){}
+   }catch(e){setStatus('حذف فایل از PostFile ناموفق بود: '+String(e.message||e),false);return false}
+  }
+  return true;
+ }
+
  async function uploadEncryptedFile(file){
   // Let the browser set the multipart boundary. XHR upload listeners force a CORS preflight.
   const form=new FormData();form.append('file',file,'encrypted.bin');
@@ -28966,6 +28993,7 @@ async function rahLiveCommodity(item,generation){
    new Uint8Array(plaintext).fill(0);plaintext=null;
    const fileBlob=new Blob([encrypted],{type:'application/octet-stream'});
    const uploaded=await uploadEncryptedFile(fileBlob);
+   rememberFileDeleteReceipt(uploaded);
    if(chatCryptoKey!==groupKey)throw new Error('کلید گروه هنگام بارگذاری تغییر کرد؛ پیام ارسال نشد.');
    const metadata={__shadiFile:1,fileId:String(uploaded.file_id),name:safeAttachmentName(file.name),mimeType:String(file.type||'application/octet-stream').slice(0,120),size:file.size,key:e2eeToB64(rawKey),iv:e2eeToB64(iv),caption};
    fileStatus('بارگذاری انجام شد؛ در حال ثبت پیام رمز‌شده…');
