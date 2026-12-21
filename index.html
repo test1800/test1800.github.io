@@ -26478,7 +26478,31 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
  function rahTickerPercent(element){return rahTickerNumber(element?.textContent||'')}
  function rahTickerStoredNumber(keys){for(const key of keys){try{const n=rahTickerNumber(localStorage.getItem(key));if(Number.isFinite(n)&&n>0)return n}catch{}}return null}
  function rahTickerPriceText(value,maxDecimals=2){const n=Number(value);if(!Number.isFinite(n)||n<=0)return '';return n.toLocaleString('en-US',{maximumFractionDigits:n<1?Math.max(4,maxDecimals):maxDecimals})}
- function rahTickerPack(item,priceText,pct){const symbol=String(item?.symbol||item?.name||'').trim().toUpperCase();let cleanPrice=String(priceText||'').replace(/\s+/g,' ').trim();if(item?.type==='crypto')cleanPrice=cleanPrice.replace(/^\s*\$\s*/,'');const validPrice=cleanPrice&&cleanPrice!=='-'&&cleanPrice!=='—';const hasChange=pct!==null&&pct!==undefined&&pct!==''&&Number.isFinite(Number(pct));const change=hasChange?Number(pct):null;return {symbol,name:String(item?.name||symbol),priceText:validPrice?cleanPrice:'—',changePercent:change,direction:change===null?0:(change>0?1:change<0?-1:0)}}
+ // Match the precision rules used by Rahdata's chart price axis for each listed asset.
+ // Coin and dollar are intentionally whole-number displays; oil keeps two decimals.
+ function rahTickerAxisPriceText(value,item){
+  const raw=String(value??'').replace(/\s+/g,' ').trim();
+  const n=rahTickerNumber(raw);
+  if(!Number.isFinite(n)||n<=0)return raw;
+  const key=String(item?.key||'').trim().toLowerCase();
+  const type=String(item?.type||'').trim().toLowerCase();
+  const symbol=String(item?.symbol||item?.name||'').trim().toUpperCase().replace(/([/_-]?USDT|[/_-]?USD)$/i,'').replace(/[^A-Z0-9]/g,'');
+  const known={BTC:0,BNB:2,ETH:1,DOGE:5,ADA:4,SOL:2,POL:5,AVAX:3,GRAM:3,TRX:5};
+  let fixed=null;
+  if(key==='global:dollar'||key==='global:coin'||key==='global:gold'||type==='usd'||type==='coin')fixed=0;
+  else if(key==='global:oil')fixed=2;
+  else if(Object.prototype.hasOwnProperty.call(known,symbol))fixed=known[symbol];
+  if(fixed!==null)return n.toLocaleString('en-US',{minimumFractionDigits:fixed,maximumFractionDigits:fixed,useGrouping:true});
+  // Same adaptive precision as formatAxisPrice(): approximately three significant digits,
+  // with up to eight decimal places for very small-priced assets.
+  const a=Math.abs(n);
+  if(a===0)return '0';
+  const step=Math.pow(10,Math.floor(Math.log10(a))-2);
+  const rounded=Math.round(n/step)*step;
+  const decimals=Math.max(0,Math.min(8,-Math.floor(Math.log10(step))));
+  return rounded.toLocaleString('en-US',{maximumFractionDigits:decimals,minimumFractionDigits:0,useGrouping:true});
+ }
+ function rahTickerPack(item,priceText,pct){const symbol=String(item?.symbol||item?.name||'').trim().toUpperCase();let cleanPrice=String(priceText||'').replace(/\s+/g,' ').trim();if(item?.type==='crypto')cleanPrice=cleanPrice.replace(/^\s*\$\s*/,'');cleanPrice=rahTickerAxisPriceText(cleanPrice,item);const validPrice=cleanPrice&&cleanPrice!=='-'&&cleanPrice!=='—';const hasChange=pct!==null&&pct!==undefined&&pct!==''&&Number.isFinite(Number(pct));const change=hasChange?Number(pct):null;return {symbol,name:String(item?.name||symbol),priceText:validPrice?cleanPrice:'—',changePercent:change,direction:change===null?0:(change>0?1:change<0?-1:0)}}
  const rahTickerTwelveQuoteCache=new Map(),rahTickerTwelveQuoteInFlight=new Set(),rahTickerExternalQuoteCache=new Map(),rahTickerExternalQuoteInFlight=new Set();
  function rahTickerReadQuote(item){
   if(!item)return null;
