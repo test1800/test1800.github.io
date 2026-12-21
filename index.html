@@ -25170,6 +25170,8 @@ function rahComputeGroup(name,pane){`)
  const picker=document.getElementById('rahdataSymbolPicker');if(!picker)return;
  const ids=['list1','list2','list3','list4','list5','list6'];
  const tabs=ids.map((id,i)=>document.getElementById('rahdataListTab'+(i+1)));
+ const tickerData=Object.create(null);
+ function paintTickerTabs(){ids.forEach((id,i)=>{const tab=tabs[i];if(!tab)return;const quote=tickerData[id];if(!quote||!quote.symbol){tab.classList.remove('rahdata-ticker','rahdata-ticker-up','rahdata-ticker-down','rahdata-ticker-flat');tab.textContent=(quote&&quote.label)||'LIST';return;}tab.classList.add('rahdata-ticker');let main=tab.querySelector('.rahdata-ticker-main'),sub=tab.querySelector('.rahdata-ticker-sub');if(!main||!sub){tab.replaceChildren();main=document.createElement('span');main.className='rahdata-ticker-main';sub=document.createElement('span');sub.className='rahdata-ticker-sub';tab.append(main,sub);}const direction=Number(quote.direction);tab.classList.toggle('rahdata-ticker-up',direction>0);tab.classList.toggle('rahdata-ticker-down',direction<0);tab.classList.toggle('rahdata-ticker-flat',!direction);main.textContent=quote.priceText||'—';sub.textContent=String(quote.symbol);tab.setAttribute('aria-label',String(quote.symbol)+' '+String(quote.priceText||'price unavailable')+' · 24h '+(quote.changePercent==null?'unavailable':String(quote.changePercent)+'%'));});}
  const send=listId=>parent.postMessage({type:'rahdata-symbol-tab-click',group:listId},'*');
  tabs.forEach((tab,i)=>{if(tab)tab.onclick=()=>send(ids[i])});
  const apiKey=()=>{try{return String(localStorage.getItem('rahdata_twelve_api_key')||'').trim()}catch{return ''}};
@@ -25250,7 +25252,7 @@ function rahComputeGroup(name,pane){`)
  }
  function openBrowser(){ensureBrowser();syncKeyUi();browser.classList.add('open');setMarketButtonActive(true);loadDirectory()}
  picker.addEventListener('click',ev=>{const btn=ev.target.closest('[data-symbol-key]');if(!btn)return;if(btn.dataset.symbolKey==='__rahdata_all_markets__'){openBrowser();return}picker.classList.remove('open');parent.postMessage({type:'rahdata-select-symbol',key:btn.dataset.symbolKey,listId:picker.dataset.listId||'list1'},'*')});
- window.addEventListener('message',ev=>{const d=ev.data||{};if(d.type==='rahdata-tse-market-search-results'){if(activeType==='tse'&&String(d.requestId||'')===activeTseRequestId){if(Array.isArray(d.items)&&d.items.length)render(d.items.map(x=>({...x,type:'tse'})));if(d.pending){status((d.items||[]).length?((d.items||[]).length+' saved TSE match(es) · checking TSETMC…'):'Searching TSETMC…');return}if(activeTseTimer)clearTimeout(activeTseTimer);activeTseTimer=0;if(d.error){status('TSETMC search error: '+d.error);if(!(d.items||[]).length)render([])}else{status((d.items||[]).length+' Iranian market symbols found · TSETMC')}}return}if(d.type==='rahdata-symbol-list-close'){picker.classList.remove('open');return}if(d.type==='rahdata-symbol-state'){tabs.forEach((tab,i)=>{if(!tab)return;const active=String(d.activeListId||'')===ids[i];tab.textContent=d[ids[i]+'Label']||'LIST';tab.classList.toggle('active',active);tab.setAttribute('aria-pressed',active?'true':'false')});return}if(d.type!=='rahdata-symbol-list')return;picker.dataset.listId=ids.includes(d.group)?d.group:'list1';picker.style.top=(document.querySelector('header')?.getBoundingClientRect().bottom+4||52)+'px';picker.replaceChildren();const head=document.createElement('div');head.className='rahdata-picker-head';head.textContent='LIST '+(ids.indexOf(picker.dataset.listId)+1);picker.appendChild(head);const all=document.createElement('button');all.type='button';all.dataset.symbolKey='__rahdata_all_markets__';all.className='rahdata-all-markets';all.textContent='🌐 Market';all.setAttribute('aria-pressed',browser?.classList.contains('open')?'true':'false');all.classList.toggle('active',!!browser?.classList.contains('open'));picker.appendChild(all);(d.items||[]).forEach(item=>{const b=document.createElement('button');b.type='button';b.dataset.symbolKey=item.key;b.textContent=item.name||item.symbol||item.key;const selected=String(d.selectedKey||'')===String(item.key||'');b.classList.toggle('selected',selected);b.setAttribute('aria-pressed',selected?'true':'false');picker.appendChild(b)});picker.classList.add('open')});
+ window.addEventListener('message',ev=>{const d=ev.data||{};if(d.type==='rahdata-tse-market-search-results'){if(activeType==='tse'&&String(d.requestId||'')===activeTseRequestId){if(Array.isArray(d.items)&&d.items.length)render(d.items.map(x=>({...x,type:'tse'})));if(d.pending){status((d.items||[]).length?((d.items||[]).length+' saved TSE match(es) · checking TSETMC…'):'Searching TSETMC…');return}if(activeTseTimer)clearTimeout(activeTseTimer);activeTseTimer=0;if(d.error){status('TSETMC search error: '+d.error);if(!(d.items||[]).length)render([])}else{status((d.items||[]).length+' Iranian market symbols found · TSETMC')}}return}if(d.type==='rahdata-symbol-list-close'){picker.classList.remove('open');return}if(d.type==='rahdata-symbol-state'){ids.forEach((id,i)=>{const tab=tabs[i];if(!tab)return;const active=String(d.activeListId||'')===id;tab.classList.toggle('active',active);tab.setAttribute('aria-pressed',active?'true':'false');const quote=d.tickers&&d.tickers[id];tickerData[id]=quote&&quote.symbol?quote:null;if(!tickerData[id])tickerData[id]={label:d[id+'Label']||'LIST'};});paintTickerTabs();return}if(d.type!=='rahdata-symbol-list')return;picker.dataset.listId=ids.includes(d.group)?d.group:'list1';picker.style.top=(document.querySelector('header')?.getBoundingClientRect().bottom+4||52)+'px';picker.replaceChildren();const head=document.createElement('div');head.className='rahdata-picker-head';head.textContent='LIST '+(ids.indexOf(picker.dataset.listId)+1);picker.appendChild(head);const all=document.createElement('button');all.type='button';all.dataset.symbolKey='__rahdata_all_markets__';all.className='rahdata-all-markets';all.textContent='🌐 Market';all.setAttribute('aria-pressed',browser?.classList.contains('open')?'true':'false');all.classList.toggle('active',!!browser?.classList.contains('open'));picker.appendChild(all);(d.items||[]).forEach(item=>{const b=document.createElement('button');b.type='button';b.dataset.symbolKey=item.key;b.textContent=item.name||item.symbol||item.key;const selected=String(d.selectedKey||'')===String(item.key||'');b.classList.toggle('selected',selected);b.setAttribute('aria-pressed',selected?'true':'false');picker.appendChild(b)});picker.classList.add('open')});
 })();<\/script>`;
  const symbolPickerMarketStyle=`<style id="rahdataMarketBrowserStyle">
 #rahdataSymbolPicker .rahdata-all-markets.active{border-color:#5794f7!important;background:#1b3553!important;color:#dbeafe!important;font-weight:800!important}
@@ -25516,8 +25518,8 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
 .logo{
  cursor:pointer!important;user-select:none!important;-webkit-user-select:none!important;
  display:inline-flex!important;align-items:center!important;justify-content:center!important;
- box-sizing:border-box!important;width:30px!important;height:30px!important;
- min-width:30px!important;min-height:30px!important;flex:0 0 30px!important;
+ box-sizing:border-box!important;width:38px!important;height:38px!important;
+ min-width:38px!important;min-height:38px!important;flex:0 0 38px!important;
  margin:0!important;padding:0!important;position:relative!important;overflow:hidden!important;
  border:1px solid var(--line,#2a2e39)!important;border-radius:4px!important;
  background:#1e222d!important;box-shadow:none!important;color:transparent!important;
@@ -25545,7 +25547,7 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
 .logo.rahdata-refreshed::before{content:"✓";font:700 17px/1 Arial,sans-serif!important;color:#6ee7b7!important;-webkit-text-fill-color:#6ee7b7!important}
 @keyframes rahdataLogoSpin{to{transform:translate(-50%,-50%) rotate(360deg)}}
 @media(max-width:700px){
- .logo{width:29px!important;height:29px!important;min-width:29px!important;min-height:29px!important;flex-basis:29px!important;top:0!important;align-self:center!important;margin:0!important}
+ .logo{width:37px!important;height:37px!important;min-width:37px!important;min-height:37px!important;flex-basis:37px!important;top:0!important;align-self:center!important;margin:0!important}
  /* The logo is moved into the action toolbar on mobile. Do not rely on
     nth-child(): that changes the header child positions after the move.
     Hide only the desktop timeframe toolbar; keep #mobileTf as the sole row. */
@@ -25966,6 +25968,17 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
  });
 })();<\/script>`;
   out=out.replace('</body>',logoRefreshActionsScript+'</body>');
+  const tickerStyle=`<style id="rahdataListTickerStyle">
+.rahdata-switch.rahdata-ticker{height:38px!important;min-height:38px!important;max-height:38px!important;min-width:58px!important;padding:3px 6px!important;display:inline-flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:1px!important;line-height:1!important;white-space:nowrap!important;overflow:hidden!important;font-variant-numeric:tabular-nums!important;font-feature-settings:"tnum"!important;box-sizing:border-box!important;}
+ .rahdata-switch.rahdata-ticker .rahdata-ticker-main{display:block!important;max-width:100%!important;overflow:hidden!important;text-overflow:clip!important;white-space:nowrap!important;font-family:"Roboto","Helvetica Neue",Arial,sans-serif!important;font-size:12px!important;font-weight:500!important;line-height:1!important;letter-spacing:0!important;color:#e2e8f0!important;font-variant-numeric:lining-nums tabular-nums!important;font-feature-settings:"tnum" 1,"lnum" 1!important;}
+.rahdata-switch.rahdata-ticker .rahdata-ticker-sub{display:block!important;box-sizing:border-box!important;max-width:calc(100% - 2px)!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif!important;font-size:11.5px!important;font-weight:600!important;line-height:1.05!important;letter-spacing:.12px!important;color:#f8fafc!important;background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;}
+.rahdata-switch.rahdata-ticker.rahdata-ticker-up .rahdata-ticker-main{color:#34d399!important;text-shadow:0 0 7px rgba(52,211,153,.13)!important;}
+.rahdata-switch.rahdata-ticker.rahdata-ticker-down .rahdata-ticker-main{color:#f87171!important;text-shadow:0 0 7px rgba(248,113,113,.12)!important;}
+.rahdata-switch.rahdata-ticker.rahdata-ticker-flat .rahdata-ticker-main{color:#cbd5e1!important;}
+@media(max-width:700px){#rahdataListTab1,#rahdataListTab2,#rahdataListTab3,#rahdataListTab4,#rahdataListTab5,#rahdataListTab6{height:37px!important;min-height:37px!important;max-height:37px!important}.rahdata-switch.rahdata-ticker{height:37px!important;min-height:37px!important;max-height:37px!important;min-width:0!important;padding:2px 1px!important;gap:1px!important}.rahdata-switch.rahdata-ticker .rahdata-ticker-main{font-family:"Roboto","Helvetica Neue",Arial,sans-serif!important;font-size:clamp(7px,2.25vw,10px)!important;font-weight:500!important;letter-spacing:0!important;font-variant-numeric:lining-nums tabular-nums!important;font-feature-settings:"tnum" 1,"lnum" 1!important}.rahdata-switch.rahdata-ticker .rahdata-ticker-sub{font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif!important;font-size:clamp(8px,2.4vw,9.5px)!important;font-weight:600!important;letter-spacing:.08px!important;line-height:1.05!important;color:#f8fafc!important;background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;max-width:calc(100% - 2px)!important}}
+@media(max-width:360px){.rahdata-switch.rahdata-ticker .rahdata-ticker-main{font-size:7px!important}.rahdata-switch.rahdata-ticker .rahdata-ticker-sub{font-size:8px!important;padding:0!important}}
+</style>`;
+  out=out.replace('</head>',tickerStyle+'</head>');
   return out;
  }
  const usdDocWithSymbolPicker=addSymbolPicker(usdDocPaged),coinDocWithSymbolPicker=addSymbolPicker(coinDocPaged),symbolDocWithSymbolPicker=addSymbolPicker(symbolDocTemplatePaged);
@@ -26460,7 +26473,72 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
  try{const saved=JSON.parse(localStorage.getItem(selectedListStorageKey)||'null');if(saved&&typeof saved==='object'){for(const id of Object.keys(selectedListItems))selectedListItems[id]=String(saved[id]||'')||null;}}catch{}
  try{const savedActive=String(localStorage.getItem(activeListStorageKey)||'');if(Object.prototype.hasOwnProperty.call(selectedListItems,savedActive))activeListId=savedActive;}catch{}
  function selectedListLabel(listId){const key=selectedListItems[listId];if(!key)return 'LIST';const item=findSymbolCatalogItem(key);if(key==='global:oil')return 'OIL';if(key==='global:gold')return 'XAU';return String(item?.symbol||item?.name||key.split(':').pop()||'LIST');}
- function sendSymbolTabState(){const state={type:'rahdata-symbol-state'};for(const id of Object.keys(selectedListItems))state[id+'Label']=selectedListLabel(id);state.activeListId=activeListId||'';const target=rahMultiShellMode?rahMultiShellFrame:frame;if(target?.contentWindow)try{target.contentWindow.postMessage(state,'*')}catch{}}
+ const rahTickerDigitMap={'۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9','٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9'};
+ function rahTickerNumber(value){const raw=String(value??'').replace(/[۰-۹٠-٩]/g,d=>rahTickerDigitMap[d]||d).replace(/[−–]/g,'-').replace(/[,٬]/g,'');const match=raw.match(/[+-]?\d+(?:\.\d+)?/);if(!match)return null;const n=Number(match[0]);return Number.isFinite(n)?n:null}
+ function rahTickerPercent(element){return rahTickerNumber(element?.textContent||'')}
+ function rahTickerStoredNumber(keys){for(const key of keys){try{const n=rahTickerNumber(localStorage.getItem(key));if(Number.isFinite(n)&&n>0)return n}catch{}}return null}
+ function rahTickerPriceText(value,maxDecimals=2){const n=Number(value);if(!Number.isFinite(n)||n<=0)return '';return n.toLocaleString('en-US',{maximumFractionDigits:n<1?Math.max(4,maxDecimals):maxDecimals})}
+ function rahTickerPack(item,priceText,pct){const symbol=String(item?.symbol||item?.name||'').trim().toUpperCase();let cleanPrice=String(priceText||'').replace(/\s+/g,' ').trim();if(item?.type==='crypto')cleanPrice=cleanPrice.replace(/^\s*\$\s*/,'');const validPrice=cleanPrice&&cleanPrice!=='-'&&cleanPrice!=='—';const hasChange=pct!==null&&pct!==undefined&&pct!==''&&Number.isFinite(Number(pct));const change=hasChange?Number(pct):null;return {symbol,name:String(item?.name||symbol),priceText:validPrice?cleanPrice:'—',changePercent:change,direction:change===null?0:(change>0?1:change<0?-1:0)}}
+ const rahTickerTwelveQuoteCache=new Map(),rahTickerTwelveQuoteInFlight=new Set(),rahTickerExternalQuoteCache=new Map(),rahTickerExternalQuoteInFlight=new Set();
+ function rahTickerReadQuote(item){
+  if(!item)return null;
+  const key=String(item.key||''),symbol=String(item.symbol||item.name||'').trim().toUpperCase();if(!key||!symbol)return null;
+  if(key==='global:dollar'||item.type==='usd'){
+   const price=rahTickerStoredNumber(['financialDashboardAveragePrice','financialDashboardUsdTxtPrice','financialDashboardYekUsdPrice']);
+   const pct=rahTickerPercent(document.getElementById('averageChartDailyChange'));
+   return rahTickerPack(item,rahTickerPriceText(price,0),pct);
+  }
+  if(key==='global:coin'||item.type==='coin'){
+   const price=rahTickerStoredNumber(['financialDashboardCoinLatestValue','financialDashboardCryptoPrice']);
+   const pct=rahTickerPercent(document.getElementById('coinChartDailyChange'));
+   return rahTickerPack(item,rahTickerPriceText(price,4),pct);
+  }
+  if(item.type==='crypto'){
+   const card=Array.from(document.querySelectorAll('#cryptoPortfolioGrid .crypto-portfolio-item')).find(el=>String(el.querySelector('.crypto-portfolio-name')?.textContent||'').trim().toUpperCase()===symbol);
+   if(card){const price=card.querySelector('.crypto-portfolio-price'),change=card.querySelector('.crypto-portfolio-change');let pct=rahTickerPercent(change);if(card.classList.contains('offline'))pct=null;return rahTickerPack(item,price?.textContent||'',pct)}
+   const cached=rahTickerExternalQuoteCache.get(key);if(cached&&Date.now()-cached.at<45000)return rahTickerPack(item,cached.priceText,cached.pct);
+   return rahTickerPack(item,'',null);
+  }
+  if(item.type==='commodity'){
+   const type=key==='global:gold'?'gold':key==='global:oil'?'oil':key==='global:seke'?'seke':key==='global:aux18'?'aux18':'';
+   if(type&&typeof globalPulseCompactAssetPrice==='function'){
+    const quote=globalPulseCompactAssetPrice(type);const changeId=type==='gold'?'globalGoldChange':type==='oil'?'globalOilChange':type==='seke'?'globalSekeChange':'globalAux18Change';const pct=rahTickerPercent(document.getElementById(changeId));
+    return rahTickerPack(item,quote?.price,pct);
+   }
+  }
+  if(item.type==='tse'){
+   const slots=typeof globalPulseTsetmcGetSlots==='function'?globalPulseTsetmcGetSlots():[];
+   const slotIndex=slots.findIndex(x=>String(x?.insCode||'')===String(item.insCode||''));
+   const row=Array.from(document.querySelectorAll('#globalTsetmcCards .global-pulse-tsetmc-card')).find(el=>String(el.dataset.tsetmcSymbol||'').trim().toUpperCase()===symbol||(slotIndex>=0&&String(el.dataset.tsetmcSlot||'')===String(slotIndex+1)));
+   if(row){const price=row.querySelector('.global-pulse-tsetmc-group:first-child .global-pulse-tsetmc-price'),change=row.querySelector('.global-pulse-tsetmc-group:first-child .global-pulse-tsetmc-percent');return rahTickerPack(item,price?.textContent||'',rahTickerPercent(change))}
+   const cached=rahTickerExternalQuoteCache.get(key);if(cached&&Date.now()-cached.at<90000)return rahTickerPack(item,cached.priceText,cached.pct);
+   return rahTickerPack(item,'',null);
+  }
+  if(item.type==='twelve'){
+   const cached=rahTickerTwelveQuoteCache.get(key);return rahTickerPack(item,cached?.priceText||'',cached?.pct??null);
+  }
+  return rahTickerPack(item,'',null);
+ }
+ async function rahTickerRefreshExternalQuotes(){
+  const chosen=Object.values(selectedListItems).map(key=>key?findSymbolCatalogItem(String(key)):null).filter(Boolean);
+  const twelveKey=(()=>{try{return String(localStorage.getItem('rahdata_twelve_api_key')||'').trim()}catch{return ''}})();
+  const tasks=[];
+  for(const item of chosen){
+   const key=String(item.key||''),symbol=String(item.symbol||'').trim();if(!key||!symbol)continue;
+   if(item.type==='twelve'&&twelveKey){
+    const cached=rahTickerTwelveQuoteCache.get(key);if((cached&&Date.now()-cached.at<60000)||rahTickerTwelveQuoteInFlight.has(key))continue;
+    rahTickerTwelveQuoteInFlight.add(key);tasks.push((async()=>{try{const url='https://api.twelvedata.com/quote?symbol='+encodeURIComponent(symbol)+(item.exchange?'&exchange='+encodeURIComponent(item.exchange):'')+'&apikey='+encodeURIComponent(twelveKey);const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7000);let payload;try{const response=await fetch(url,{cache:'no-store',credentials:'omit',signal:controller.signal,headers:{Accept:'application/json'}});if(!response.ok)throw new Error('Twelve Data HTTP '+response.status);payload=await response.json()}finally{clearTimeout(timer)}const price=rahTickerNumber(payload?.close??payload?.price??payload?.last_price),pct=rahTickerNumber(payload?.percent_change??payload?.change_percent);if(price&&price>0)rahTickerTwelveQuoteCache.set(key,{priceText:rahTickerPriceText(price,4),pct,at:Date.now()});else rahTickerTwelveQuoteCache.set(key,{priceText:'',pct:null,at:Date.now()});}catch(error){rahTickerTwelveQuoteCache.set(key,{priceText:'',pct:null,at:Date.now()});console.warn('RAHDATA ticker Twelve Data quote unavailable:',symbol,error)}finally{rahTickerTwelveQuoteInFlight.delete(key)}})());
+   }else if(item.type==='crypto'){
+    const card=Array.from(document.querySelectorAll('#cryptoPortfolioGrid .crypto-portfolio-item')).find(el=>String(el.querySelector('.crypto-portfolio-name')?.textContent||'').trim().toUpperCase()===symbol);
+    if(card)continue;const cached=rahTickerExternalQuoteCache.get(key);if((cached&&Date.now()-cached.at<45000)||rahTickerExternalQuoteInFlight.has(key))continue;
+    rahTickerExternalQuoteInFlight.add(key);tasks.push((async()=>{try{const pair=encodeURIComponent(symbol.replace(/[-_\/]/g,'').replace(/USDT$/,'')+'USDT'),urls=['https://api.mexc.com/api/v3/ticker/24hr?symbol='+pair,'https://proxy.cors.dev/https://api.mexc.com/api/v3/ticker/24hr?symbol='+pair];let payload=null;for(const url of urls){try{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6500);try{const response=await fetch(url,{cache:'no-store',credentials:'omit',signal:controller.signal,headers:{Accept:'application/json'}});if(!response.ok)continue;payload=await response.json();if(payload&&payload.lastPrice)break}catch{}finally{clearTimeout(timer)}}catch{}}const price=rahTickerNumber(payload?.lastPrice),rawPct=rahTickerNumber(payload?.priceChangePercent),pct=rawPct===null?null:rawPct*100;if(price&&price>0)rahTickerExternalQuoteCache.set(key,{priceText:rahTickerPriceText(price,8),pct,at:Date.now()});else rahTickerExternalQuoteCache.set(key,{priceText:'',pct:null,at:Date.now()})}finally{rahTickerExternalQuoteInFlight.delete(key)}})());
+   }else if(item.type==='tse'){
+    const slots=typeof globalPulseTsetmcGetSlots==='function'?globalPulseTsetmcGetSlots():[];const slotIndex=slots.findIndex(x=>String(x?.insCode||'')===String(item.insCode||''));const visible=Array.from(document.querySelectorAll('#globalTsetmcCards .global-pulse-tsetmc-card')).some(el=>String(el.dataset.tsetmcSymbol||'').trim().toUpperCase()===symbol||(slotIndex>=0&&String(el.dataset.tsetmcSlot||'')===String(slotIndex+1)));if(visible)continue;const cached=rahTickerExternalQuoteCache.get(key);if((cached&&Date.now()-cached.at<45000)||rahTickerExternalQuoteInFlight.has(key))continue;if(!item.insCode||typeof globalPulseTsetmcFetchQuote!=='function')continue;rahTickerExternalQuoteInFlight.add(key);tasks.push((async()=>{try{const quote=await globalPulseTsetmcFetchQuote(item);const price=Number(quote?.lastPrice),pct=Number.isFinite(Number(quote?.lastPricePercent))?Number(quote.lastPricePercent):null;if(price>0)rahTickerExternalQuoteCache.set(key,{priceText:rahTickerPriceText(price,0),pct,at:Date.now()});else rahTickerExternalQuoteCache.set(key,{priceText:'',pct:null,at:Date.now()})}catch(error){rahTickerExternalQuoteCache.set(key,{priceText:'',pct:null,at:Date.now()});console.warn('RAHDATA ticker TSETMC quote unavailable:',symbol,error)}finally{rahTickerExternalQuoteInFlight.delete(key)}})());
+   }
+  }
+  if(tasks.length)await Promise.allSettled(tasks);
+ }
+ function sendSymbolTabState(){const state={type:'rahdata-symbol-state',tickers:{}};for(const id of Object.keys(selectedListItems)){const key=selectedListItems[id];state[id+'Label']=selectedListLabel(id);const item=key?findSymbolCatalogItem(String(key)):null;state.tickers[id]=item?rahTickerReadQuote(item):null;}state.activeListId=activeListId||'';const target=rahMultiShellMode?rahMultiShellFrame:frame;if(target?.contentWindow)try{target.contentWindow.postMessage(state,'*')}catch{};void rahTickerRefreshExternalQuotes()}
  function rememberListSelection(item,listId){if(!item||!Object.prototype.hasOwnProperty.call(selectedListItems,listId))return;selectedListItems[listId]=String(item.key);try{localStorage.setItem(selectedListStorageKey,JSON.stringify(selectedListItems))}catch{}}
  function rememberSelectedSymbol(item){if(!item||!['crypto','global'].includes(item.group))return;selectedSymbols[item.group]=String(item.key);try{localStorage.setItem(selectedSymbolKey,JSON.stringify(selectedSymbols))}catch{}}
  const stateKey='rahdata_overlay_state_v2';
@@ -27870,6 +27948,7 @@ async function rahLiveCommodity(item,generation){
   try{target.contentWindow.postMessage({type:'rahdata-main-live',chartKey:mode,mode,v:price,t:Date.now()},'*')}catch{}
  }
  setInterval(()=>{if(!document.hidden)sendRahMainChartLiveQuote()},1000);
+ setInterval(()=>{if(!document.hidden&&overlay.classList.contains('open'))sendSymbolTabState()},5000);
  setInterval(()=>{if(!document.hidden)void sampleSymbolPrices()},SYMBOL_CHART_SAMPLE_MS);setTimeout(()=>{if(!document.hidden)void sampleSymbolPrices()},2500);document.addEventListener('visibilitychange',()=>{if(document.hidden){stopActiveSymbolLive({preserveHistorySync:true});return;}void sampleSymbolPrices();if(current==='symbol'&&activeSymbol)startActiveSymbolLive(activeSymbol)});
  function close(){if(current==='symbol'&&activeSymbol)activeSymbolDataGeneration++;stopActiveSymbolLive();overlay.classList.remove('open');overlay.setAttribute('aria-hidden','true');saveOverlayState(false);if(rahMultiShellMode&&rahMultiShellFrame)rahMultiShellFrame.style.display='none';else if(frame)frame.style.display='none'}
  const RAH_SHADI_UNREAD_KEY='shadi_chat_unread_count_v1';
