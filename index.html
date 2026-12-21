@@ -7060,6 +7060,39 @@ h1 {
 }
 </style>
 
+
+<style id="shadi-chat-composer-control-alignment-final">
+/* Keep send, emoji and attachment controls on one shared horizontal centerline. */
+#cscChatComposer{
+  display:flex!important;
+  align-items:center!important;
+}
+#cscChatComposer #cscChatSend,
+#cscChatComposer #cscChatEmoji,
+#cscChatComposer #cscChatAttach{
+  align-self:center!important;
+  box-sizing:border-box!important;
+  height:34px!important;
+  min-height:34px!important;
+  max-height:34px!important;
+  margin-top:0!important;
+  margin-bottom:0!important;
+  transform:none;
+}
+#cscChatComposer #cscChatSend{
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+}
+#cscChatComposer #cscChatEmoji,
+#cscChatComposer #cscChatAttach{
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+}
+#cscChatComposer #cscChatSend svg,
+#cscChatComposer #cscChatAttach svg{display:block!important;flex:0 0 auto!important}
+</style>
 </head>
 <body>
 <!--
