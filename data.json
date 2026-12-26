@@ -104,6 +104,12 @@
       "type": "buy",
       "amount": 1200,
       "price": 266000
+    },
+    {
+      "date": "1405/10/05",
+      "type": "buy",
+      "amount": 400,
+      "price": 289000
     }
   ],
   "cryptoHoldings": {
