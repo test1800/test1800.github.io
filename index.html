@@ -8308,7 +8308,7 @@ h1 {
  // app restarts. Unsupported environments simply continue with normal storage.
  try{if(navigator.storage&&typeof navigator.storage.persist==='function')void navigator.storage.persist().catch(()=>false)}catch{}
  const BASE='https://raw.githubusercontent.com/test1800/test1800.github.io/refs/heads/main/Record/';
- const ARVAN_BASE='https://test124578.s3-website.ir-central1.arvanstorage.ir/';
+ const ARVAN_BASE='https://tesst.s3.ir-central1.arvanstorage.ir/';
  const CORE_FILES=['Record-dollar.json','Record-coin.json','Record-BTC.json','Record-BNB.json','Record-ETH.json','Record-DOGE.json','Record-ADA.json','Record-SOL.json','Record-GRAM.json','Record-AVAX.json','Record-POL.json','Record-TRX.json','Record-gold.json','Record-oil.json','Record-SEKE.json','Record-AUX18.json','Record-TSE.json','Record-buysell.json','Record-DWG.json'];
  const DB='financial-record-bootstrap-v2',STORE='remote';
  const title=()=>document.getElementById('financialDashboardTitle');
@@ -8453,21 +8453,21 @@ const WORKER_URLS = {
     // existing CORS route are tried before moving to YEKUSD.
     usd: [
         "https://usdd.rxw.workers.dev/",
-        "https://usdd.mimabdibcc-4uywm.arvanedge.ir/",
+        "https://usdd.rahdatair-0th1z.arvanedge.ir/",
         "https://proxy.cors.dev/https://usdd.rxw.workers.dev/",
         "https://yekusd-rateusd.rxw.workers.dev/",
-        "https://yekusd-rateusd.mimabdibcc-4uywm.arvanedge.ir/",
+        "https://yekusd-rateusd.rahdatair-0th1z.arvanedge.ir/",
         "https://proxy.cors.dev/https://yekusd-rateusd.rxw.workers.dev/"
     ],
     // Second top dollar price: BahaUSD is primary, followed by its mirrors.
     yekusd: [
         "https://bahausd.rxw.workers.dev/",
-        "https://bahausd.mimabdibcc-4uywm.arvanedge.ir/",
+        "https://bahausd.rahdatair-0th1z.arvanedge.ir/",
         "https://proxy.cors.dev/https://bahausd.rxw.workers.dev/"
     ],
     signal: [
         "https://coinsignaltable.rxw.workers.dev/",
-        "https://coinsignaltable.mimabdibcc-4uywm.arvanedge.ir/",
+        "https://coinsignaltable.rahdatair-0th1z.arvanedge.ir/",
         "https://proxy.cors.dev/https://coinsignaltable.rxw.workers.dev/"
     ]
 };
@@ -13039,7 +13039,7 @@ function connectExirWebSocket() {
    existing EXIR WebSocket orderbook. No dashboard calculations or markup change. */
 const EXIR_WORKER_PRICE_URLS = [
     "https://tether.fridnika.workers.dev/",
-    "https://tether.mimabdibcc-4uywm.arvanedge.ir/"
+    "https://tether.rahdatair-0th1z.arvanedge.ir/"
 ];
 
 async function getExirPrice() {
@@ -14000,7 +14000,7 @@ function setGlobalPulseChange(id, value){
     element.classList.add(number > 0 ? "positive" : number < 0 ? "negative" : "flat");
 }
 const GLOBAL_PULSE_IRAN_METALS_URL = "https://seke-aux18.phloxcoin.workers.dev/";
-const GLOBAL_PULSE_IRAN_METALS_ARVAN_URL = "https://seke-aux18.mimabdibcc-4uywm.arvanedge.ir/";
+const GLOBAL_PULSE_IRAN_METALS_ARVAN_URL = "https://seke-aux18.rahdatair-0th1z.arvanedge.ir/";
 const GLOBAL_PULSE_IRAN_METALS_CACHE_KEY = "globalPulseIranMetalsCache-v1";
 let globalPulseIranMetalsLoadInProgress = null;
 function globalPulseApplyIranMetalPrice(priceId, changeId, price, change){
@@ -14218,8 +14218,14 @@ async function globalPulseCheckIranNotification(now){
     else if(minute>=open-1.5 && minute<open) event="open1";
     // Closing alert: 5 minutes before the Iran market closes at 13:00 Tehran.
     else if(minute>=GLOBAL_PULSE_IRAN_CLOSE_MIN-5 && minute<GLOBAL_PULSE_IRAN_CLOSE_MIN-4) event="close5";
+    else if(minute>=GLOBAL_PULSE_IRAN_CLOSE_MIN && minute<GLOBAL_PULSE_IRAN_CLOSE_MIN+1) event="closed";
     if(!event) return;
-    const key=globalPulseNotifyKey(now,event==="close5"?"close5_1300":event), storageKey="globalPulseIranNotice-v3";
+    // Android AlarmManager is authoritative for the 12:55 and 13:00 alerts.
+    // The WebView must not post a second copy of the same market milestone.
+    if((event==="close5"||event==="closed") && window.AndroidNotifications &&
+       typeof window.AndroidNotifications.showNotification==="function") return;
+    const eventKey=event==="close5"?"close5_1300":event==="closed"?"closed_1300":event;
+    const key=globalPulseNotifyKey(now,eventKey), storageKey="globalPulseIranNotice-v3";
     let claimedKey=null;
     try{
         const last=localStorage.getItem(storageKey);
@@ -14229,6 +14235,9 @@ async function globalPulseCheckIranNotification(now){
         if(event==="close5"){
             title="🇮🇷 ↓ IRAN MARKET";
             message="Iran market closes in 5 minutes • 13:00 Tehran";
+        }else if(event==="closed"){
+            title="🇮🇷 IRAN MARKET • CLOSED";
+            message="Iran market trading session has ended • 13:00 Tehran";
         }else if(event==="preopen1"){
             title="🇮🇷 ↑ IRAN MARKET • PRE-OPEN";
             message="Iran market pre-opening starts in 1 minute • 08:45 Tehran";
@@ -19124,7 +19133,7 @@ async function loadCryptoPortfolio(
    RF / KJ SIGNAL MATRIX MONITOR
 ===================================================== */
 const RFKJ_WORKER_URL = "https://signalmatrix.rxw1.workers.dev/";
-const RFKJ_ARVAN_URL = "https://signalmatrix.mimabdibcc-4uywm.arvanedge.ir/";
+const RFKJ_ARVAN_URL = "https://signalmatrix.rahdatair-0th1z.arvanedge.ir/";
 const RFKJ_FALLBACK_URL = "https://ropmwamrcvvuwrvajxdr.supabase.co/functions/v1/clever-handler/";
 const RFKJ_REQUEST_TIMEOUT_MS = 5000;
 let rfkjActiveApiIndex = 0; // 0 = primary, 1 = Arvan mirror, 2 = Supabase fallback
@@ -23338,7 +23347,7 @@ if (
   // The Worker is first because it is the most frequently updated source.
   const WORKER_URL='https://financial-chart-history.rahdatair.workers.dev/history';
   const GITHUB_URL='https://raw.githubusercontent.com/test1800/test1800.github.io/refs/heads/main/Record/Record-dollar.json';
-  const ARVAN_URL='https://test124578.s3-website.ir-central1.arvanstorage.ir/Record-dollar.json';
+  const ARVAN_URL='https://tesst.s3.ir-central1.arvanstorage.ir/Record-dollar.json';
   const HISTORY_URLS=[{key:'github',urls:[GITHUB_URL,ARVAN_URL]},{key:'worker',urls:[WORKER_URL]}];
   const REMOTE_META_KEY='financialDashboardPriceChartRemoteMetaV4';
   function normalizeTimestamp(value){
@@ -24169,7 +24178,7 @@ if (
   // The Worker is first because it is the most frequently updated source.
   const WORKER_URL='https://coin-chart-history.info-intoken.workers.dev/history';
   const GITHUB_URL='https://raw.githubusercontent.com/test1800/test1800.github.io/refs/heads/main/Record/Record-coin.json';
-  const ARVAN_URL='https://test124578.s3-website.ir-central1.arvanstorage.ir/Record-coin.json';
+  const ARVAN_URL='https://tesst.s3.ir-central1.arvanstorage.ir/Record-coin.json';
   const HISTORY_URLS=[{key:'github',urls:[GITHUB_URL,ARVAN_URL]},{key:'worker',urls:[WORKER_URL]}];
   const REMOTE_META_KEY='financialDashboardCoinPriceChartRemoteMetaV1';
   function normalizeTimestamp(value){
@@ -26900,7 +26909,7 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
  }
  const CRYPTO_SYMBOL_HISTORY_WORKER_URL='https://crypto-chart-history.ftara1398.workers.dev/history';
  const TSE_RECORD_HISTORY_URL='https://raw.githubusercontent.com/test1800/test1800.github.io/refs/heads/main/Record/Record-TSE.json';
- const TSE_RECORD_HISTORY_BACKUP_URL='https://test124578.s3-website.ir-central1.arvanstorage.ir/Record-TSE.json';
+ const TSE_RECORD_HISTORY_BACKUP_URL='https://tesst.s3.ir-central1.arvanstorage.ir/Record-TSE.json';
  const TSE_RECORD_SYNC_META='rahdata_tse_record_file_sync_v1';
  let tseRecordSyncTask=null;
  async function syncSharedTseRecordFile(force=false,requiredKey=''){
@@ -28411,7 +28420,7 @@ async function rahLiveCommodity(item,generation){
   transferEl.textContent=message;transferEl.hidden=!message;transferEl.dataset.error=String(failed);
   if(failed)transferTimer=setTimeout(()=>fileStatus(''),30000);
  }
- const ARVAN_BASE='https://shadi-chat.mimabdibcc-4uywm.arvanedge.ir';
+ const ARVAN_BASE='https://shadi-chat.rahdatair-0th1z.arvanedge.ir';
  const SERVER_KEY='shadi_chat_selected_server_v3';
  // Cloudflare is the default only on first use. Keep the user's last explicit
  // choice across refreshes and app restarts.
@@ -28713,13 +28722,15 @@ async function rahLiveCommodity(item,generation){
  function setNativeChatOpen(isOpen){try{if(window.AndroidNotifications&&typeof window.AndroidNotifications.setChatWindowOpen==='function')window.AndroidNotifications.setChatWindowOpen(!!isOpen)}catch(_){}}
  function notifyChatUnread(m){
   if(suppressChatNotifications)return;
-  const title='SHADI Chat',sender=String(m?.name||'Trader').replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').trim().slice(0,24)||'Trader';
+  const title='SHADI Chat',messageId=String(m?.id||('chat-'+Date.now()));
   /* Never expose plaintext or ciphertext in OS notifications. */
-  const body=sender+': پیام جدید',messageId=String(m?.id||('chat-'+Date.now()));
-  const uniqueTag='crypto-signal-chat-'+messageId,chatVisible=!document.hidden&&overlay.classList.contains('open');if(chatVisible)return;
+  const count=Math.max(1,Math.floor(Number(unreadCount)||1));
+  const persianCount=String(count).replace(/[0-9]/g,d=>'۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+  const body=persianCount+' پیام جدید',summaryTag='crypto-signal-chat-summary';
+  const chatVisible=!document.hidden&&overlay.classList.contains('open');if(chatVisible)return;
   try{
    if(window.AndroidNotifications&&typeof window.AndroidNotifications.showChatNotification==='function'){
-    window.AndroidNotifications.showChatNotification(messageId,sender);
+    window.AndroidNotifications.showChatNotification(messageId,String(m?.name||'Trader').slice(0,24));
     return;
    }
    if(window.AndroidNotifications&&typeof window.AndroidNotifications.showNotification==='function'){
@@ -28727,20 +28738,20 @@ async function rahLiveCommodity(item,generation){
     return;
    }
   }catch(_){}
-  // In a regular browser, request a system notification in every visibility
-  // state; use in-page audio only when system notifications are unavailable.
+  // A single stable tag makes every new chat message update the same browser
+  // notification. renotify:false prevents one sound per replacement.
   try{
    if('Notification'in window&&Notification.permission==='granted'){
-    const n=new Notification(title,{body,icon:'./icon-192.png',tag:uniqueTag,renotify:true,requireInteraction:true});
-    n.onclick=()=>{try{window.focus();open()}catch(_){}};
+    const n=new Notification(title,{body,icon:'./icon-192.png',tag:summaryTag,renotify:false,requireInteraction:true});
+    n.onclick=()=>{try{n.close();window.focus();open()}catch(_){}};
     return;
    }
   }catch(_){}
   if(chatVisible)playChatForegroundSound();else playChatSound();
  }
  function requestChatNotificationPermission(){try{if('Notification'in window&&Notification.permission==='default')Notification.requestPermission().catch(()=>{})}catch(_){}}
- window.__shadiSyncNativeChatVisibility=()=>setNativeChatOpen(!document.hidden&&!!overlay.classList.contains('open'));document.addEventListener('visibilitychange',()=>window.__shadiSyncNativeChatVisibility());window.addEventListener('focus',()=>window.__shadiSyncNativeChatVisibility());
- function markRead(){unreadCount=0;lastRead=Date.now();safeStore.set(LAST_READ_KEY,String(lastRead));showUnread()}
+ window.__shadiSyncNativeChatVisibility=()=>{const visible=!document.hidden&&!!overlay.classList.contains('open');setNativeChatOpen(visible);if(visible)markRead()};document.addEventListener('visibilitychange',()=>window.__shadiSyncNativeChatVisibility());window.addEventListener('focus',()=>window.__shadiSyncNativeChatVisibility());
+ function markRead(){unreadCount=0;lastRead=Date.now();safeStore.set(LAST_READ_KEY,String(lastRead));showUnread();try{const message={type:'SHADI_CHAT_MARK_READ'};if(navigator.serviceWorker?.controller)navigator.serviceWorker.controller.postMessage(message);else if(navigator.serviceWorker?.ready)navigator.serviceWorker.ready.then(reg=>reg.active?.postMessage(message)).catch(()=>{})}catch(_){}}
  function setStatus(t,online){if(statusEl)statusEl.textContent=t;connected=!!online;openBtn.classList.toggle('is-chat-connected',connected);if(dot)dot.classList.toggle('online',connected)}
  function updateQueueStatus(){if(outbox.length){setStatus(outbox.length+' پیام رمز‌شده در صف ارسال؛ ارسال خودکار به ترتیب…',!!(socket&&socket.readyState===WebSocket.OPEN))}else if(socket&&socket.readyState===WebSocket.OPEN){setStatus('متصل هستید؛ پیام‌ها به‌صورت رمزنگاری‌شده ارسال می‌شوند.',true)}}
  function timeLabel(ts){try{return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Tehran',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(Number(ts)||Date.now()))}catch(_){return ''}}
@@ -28885,7 +28896,7 @@ async function rahLiveCommodity(item,generation){
   let displayText='',problem='';
   try{displayText=await e2eeDecrypt(m.text)}catch(err){problem=String(m.text||'').startsWith(E2EE_PREFIX)?'decrypt':'legacy';displayText=String(m.text||'').startsWith(E2EE_PREFIX)?'رمزگشایی ناموفق؛ کلید گروه یکسان نیست یا پیام آسیب دیده است.':'پیام قدیمیِ بدون رمزنگاری است و برای امنیت نمایش داده نمی‌شود.'}
   const messageTime=Number(m.ts)||Date.now();
-  if(m.clientId!==clientId&&messageTime>lastRead){if(!overlay.classList.contains('open')){unreadCount++;showUnread()}notifyChatUnread(m)}
+  if(m.clientId!==clientId&&messageTime>lastRead){if(document.hidden||!overlay.classList.contains('open')){unreadCount++;showUnread()}notifyChatUnread(m)}
   const empty=document.getElementById('cscChatEmpty');if(empty)empty.remove();
   const wrap=document.createElement('div');wrap.className='csc-msg'+(m.clientId===clientId?' mine':'');
   if(problem)wrap.dataset.chatIssue=problem;wrap.dataset.messageId=String(m.id);

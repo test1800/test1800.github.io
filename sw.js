@@ -585,6 +585,89 @@ function acquireNotificationBurstSlot() {
 }
 
 /* =====================================================
+   SHADI CHAT PUSH SUMMARY
+   Keep a durable unread counter and deduplicate by message ID so pushes
+   received while the app is closed replace one notification instead of
+   creating one notification per message.
+===================================================== */
+const SHADI_CHAT_PUSH_DB = "shadi-chat-push-summary-v1";
+const SHADI_CHAT_PUSH_STORE = "state";
+const SHADI_CHAT_PUSH_KEY = "unread";
+const SHADI_CHAT_PUSH_TAG = "crypto-signal-chat-summary";
+
+function openShadiChatPushDb() {
+    return new Promise((resolve, reject) => {
+        try {
+            const request = indexedDB.open(SHADI_CHAT_PUSH_DB, 1);
+            request.onupgradeneeded = () => {
+                try {
+                    if (!request.result.objectStoreNames.contains(SHADI_CHAT_PUSH_STORE)) {
+                        request.result.createObjectStore(SHADI_CHAT_PUSH_STORE);
+                    }
+                } catch (error) {}
+            };
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error || new Error("SHADI push storage unavailable"));
+        } catch (error) {
+            reject(error);
+        }
+    });
+}
+
+function updateShadiChatPushState(messageId, reset) {
+    return openShadiChatPushDb().then(db => new Promise((resolve, reject) => {
+        let result = 0;
+        let tx;
+        try {
+            tx = db.transaction(SHADI_CHAT_PUSH_STORE, "readwrite");
+            const store = tx.objectStore(SHADI_CHAT_PUSH_STORE);
+            const request = store.get(SHADI_CHAT_PUSH_KEY);
+            request.onsuccess = () => {
+                const state = request.result && typeof request.result === "object"
+                    ? request.result : { count: 0, ids: [] };
+                state.count = Math.max(0, Number(state.count) || 0);
+                state.ids = Array.isArray(state.ids) ? state.ids.map(String) : [];
+                if (reset) {
+                    state.count = 0;
+                } else {
+                    const id = String(messageId || "");
+                    if (id && !state.ids.includes(id)) {
+                        state.ids.push(id);
+                        if (state.ids.length > 8000) state.ids.splice(0, state.ids.length - 8000);
+                        state.count = Math.min(999999, state.count + 1);
+                    }
+                }
+                result = state.count;
+                store.put(state, SHADI_CHAT_PUSH_KEY);
+            };
+            request.onerror = () => reject(request.error || new Error("SHADI push state read failed"));
+            tx.oncomplete = () => resolve(result);
+            tx.onerror = () => reject(tx.error || new Error("SHADI push state write failed"));
+            tx.onabort = () => reject(tx.error || new Error("SHADI push state update aborted"));
+        } catch (error) {
+            try { if (tx) tx.abort(); } catch (_) {}
+            reject(error);
+        }
+    }));
+}
+
+self.addEventListener("message", event => {
+    if (!event.data || event.data.type !== "SHADI_CHAT_MARK_READ") return;
+    event.waitUntil((async () => {
+        try {
+            await updateShadiChatPushState("", true);
+            const notifications = await self.registration.getNotifications();
+            for (const notification of notifications) {
+                if (notification.tag === SHADI_CHAT_PUSH_TAG
+                        || String(notification.tag || "").startsWith("crypto-signal-chat-")) {
+                    notification.close();
+                }
+            }
+        } catch (error) {}
+    })());
+});
+
+/* =====================================================
    PUSH NOTIFICATION
    Background / PWA / Mobile
 ===================================================== */
@@ -639,109 +722,64 @@ self.addEventListener(
 
         const notificationType = String(payload.notificationType || "USD").toUpperCase();
         const isChatNotification = notificationType === "CHAT";
-        const originalBody = String(payload.body || payload.message || "");
-        const bodySender = originalBody.split(/[:：]/, 1)[0];
-        const chatSender = String(
-            payload.senderName || payload.sender || payload.name || payload.username ||
-            (originalBody.includes(":") || originalBody.includes("：") ? bodySender : "Trader")
-        ).replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 24) || "Trader";
-
         const title = isChatNotification
             ? "SHADI Chat"
             : (payload.title || "Financial Dashboard");
 
-        // For chat, never expose either plaintext or encrypted message contents.
-        const body = isChatNotification
-            ? `${chatSender}: پیام جدید`
-            : (payload.body || payload.message || "New notification");
+        const icon = payload.icon || "./icon-192.png";
+        const badge = payload.badge || "./icon-192.png";
 
+        const publishNotification = async () => {
+            let chatUnreadCount = 0;
+            let body = payload.body || payload.message || "New notification";
+            let tag = payload.tag || `financial-dashboard-${Date.now()}`;
 
+            if (isChatNotification) {
+                const messageId = String(payload.messageId || payload.id || payload.eventId || ("chat-push-" + Date.now()));
+                try {
+                    chatUnreadCount = await updateShadiChatPushState(messageId, false);
+                } catch (error) {
+                    // Still show one notification if local storage is unavailable.
+                    chatUnreadCount = Math.max(1, Number(payload.unreadCount) || 1);
+                }
+                const persianCount = String(chatUnreadCount).replace(/[0-9]/g, digit => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
+                body = `${persianCount} پیام جدید`;
+                tag = SHADI_CHAT_PUSH_TAG;
 
-        const icon =
-            payload.icon ||
-
-            "./icon-192.png";
-
-
-
-        const badge =
-            payload.badge ||
-
-            "./icon-192.png";
-
-
-
-        const tag = isChatNotification
-            ? `crypto-signal-chat-${payload.messageId || payload.id || Date.now()}`
-            : (payload.tag || `financial-dashboard-${Date.now()}`);
-
-
-
-        const notificationOptions = {
-
-            body: body,
-
-            icon: icon,
-
-            badge: badge,
-
-
-
-            tag: tag,
-
-
-
-            renotify: true,
-
-
-
-            requireInteraction: true,
-
-
-
-            silent: false,
-
-
-
-            vibrate: [
-
-                120,
-
-                70,
-
-                120
-
-            ],
-
-
-
-            data: {
-
-                url:
-                    payload.url ||
-
-                    "./",
-
-
-
-                notificationType:
-                    payload.notificationType ||
-
-                    "USD",
-
-                chatUnreadCount: payload.unreadCount || 0
-
+                // Close notifications created by older versions that used one
+                // unique tag per message; keep the current summary for update.
+                try {
+                    const active = await self.registration.getNotifications();
+                    for (const notification of active) {
+                        if (String(notification.tag || "").startsWith("crypto-signal-chat-")
+                                && notification.tag !== SHADI_CHAT_PUSH_TAG) {
+                            notification.close();
+                        }
+                    }
+                } catch (error) {}
             }
 
+            const notificationOptions = {
+                body: body,
+                icon: icon,
+                badge: badge,
+                tag: tag,
+                renotify: !isChatNotification,
+                requireInteraction: true,
+                silent: false,
+                vibrate: [120, 70, 120],
+                data: {
+                    url: payload.url || "./",
+                    notificationType: payload.notificationType || "USD",
+                    chatUnreadCount: chatUnreadCount,
+                    messageId: String(payload.messageId || payload.id || "")
+                }
+            };
+            return self.registration.showNotification(title, notificationOptions);
         };
 
-
-
-        const publishNotification = () =>
-            self.registration.showNotification(title, notificationOptions);
-
-        // Chat messages are never dropped by the dashboard-wide burst guard.
-        // Each message gets its own tag so rapid messages remain individually visible.
+        // Chat messages bypass the dashboard burst guard, but all replace the
+        // same tagged summary. The unread count is persisted across SW restarts.
         event.waitUntil(isChatNotification
             ? publishNotification()
             : acquireNotificationBurstSlot().then(allowed => {
