@@ -21439,15 +21439,20 @@ function crossoverPercentageLevels(oldPrice,newPrice,target){
     const oldPct=((oldPrice-target)/target)*100;
     const newPct=((newPrice-target)/target)*100;
     if(!Number.isFinite(oldPct)||!Number.isFinite(newPct)||oldPct===newPct)return [];
-    const levels=[];
+    const epsilon=1e-9;
     if(newPct>oldPct){
-        const from=Math.ceil(oldPct),to=Math.floor(newPct);
-        for(let level=from;level<=to;level++)if(level!==0)levels.push({level,direction:1});
-    }else{
-        const from=Math.floor(oldPct),to=Math.ceil(newPct);
-        for(let level=from;level>=to;level--)if(level!==0)levels.push({level,direction:-1});
+        // Keep only the highest crossed level. A jump from +2% to +18%,
+        // for example, produces one +18% alert instead of sixteen alerts.
+        let level=Math.floor(newPct+epsilon);
+        if(level===0 && Math.ceil(oldPct-epsilon)<=-1 && newPct>=-1-epsilon)level=-1;
+        const firstCrossed=Math.ceil(oldPct-epsilon);
+        return level!==0&&level>=firstCrossed?[{level,direction:1}]:[];
     }
-    return levels;
+    // For a falling price, keep only the lowest crossed level.
+    let level=Math.ceil(newPct-epsilon);
+    if(level===0 && Math.floor(oldPct+epsilon)>=1 && newPct<=1+epsilon)level=1;
+    const firstCrossed=Math.floor(oldPct+epsilon);
+    return level!==0&&level<=firstCrossed?[{level,direction:-1}]:[];
 }
 async function crossoverSendPercentageAlert(index,level,price,target,direction){
     const s=crossoverInstance(index);
@@ -21503,6 +21508,7 @@ function crossoverLastCrossLabel(timestamp,direction=0){
 function crossoverSaveState(){
     const data={
         version:1,
+        webStateSavedAt:Date.now(),
         count:Number(document.getElementById("crossoverGrid")?.dataset.count||1),
         liveAverage:Number((document.getElementById("overallLive")?.textContent||"").replace(/,/g,""))||null,
         crossovers:crossoverInstances.map(s=>({
@@ -21535,6 +21541,7 @@ function crossoverSaveState(){
             const matrix=matrixRaw?JSON.parse(matrixRaw):{count:1,matrices:[]};
             matrix.crossovers=data.crossovers;
             matrix.crossoverCount=data.count;
+            matrix.webStateSavedAt=data.webStateSavedAt;
             if(typeof window.AndroidNotifications.setSignalMatrixStateJson==="function"){
                 window.AndroidNotifications.setSignalMatrixStateJson(JSON.stringify(matrix));
             }
@@ -21543,35 +21550,70 @@ function crossoverSaveState(){
 }
 function crossoverReadState(){
     /*
-     * UI state is LOCAL-FIRST. The selector/Start state saved by this WebView
-     * is authoritative for what must be shown after a refresh. The native
-     * state can be older (for example it may still contain BTC), so it must
-     * never overwrite a newer local selection such as POL or GOLD.
-     *
-     * Native state is used only as a fallback when there is no local Crossover
-     * state at all. This also keeps the fast-startup path independent of the
-     * remote Crossover Worker.
+     * The WebView remains authoritative for user configuration (selected coin,
+     * target, running state and notification switches). When the native monitor
+     * has checked prices while the Activity was minimized/closed, however, its
+     * newer runtime price must be merged back before WebView polling resumes.
+     * This prevents the same background price move being notified a second time.
      */
+    let local=null,nativeMatrix=null;
     try{
         const raw=localStorage.getItem(CROSSOVER_STATE_KEY);
         if(raw){
-            const local=JSON.parse(raw);
-            if(local&&Array.isArray(local.crossovers))return local;
+            const parsed=JSON.parse(raw);
+            if(parsed&&Array.isArray(parsed.crossovers))local=parsed;
         }
     }catch(e){console.warn("Crossover local state read failed",e);}
     try{
         if(window.AndroidNotifications&&typeof window.AndroidNotifications.getSignalMatrixStateJson==="function"){
             const raw=window.AndroidNotifications.getSignalMatrixStateJson();
-            const matrix=raw?JSON.parse(raw):null;
-            if(matrix&&Array.isArray(matrix.crossovers)){
-                return {
-                    version:1,
-                    count:Number(matrix.crossoverCount||matrix.count||1),
-                    crossovers:matrix.crossovers
-                };
-            }
+            const parsed=raw?JSON.parse(raw):null;
+            if(parsed&&Array.isArray(parsed.crossovers))nativeMatrix=parsed;
         }
     }catch(e){console.warn("Crossover native state read failed",e);}
+
+    if(local){
+        const nativeUpdatedAt=Number(nativeMatrix?.crossoverNativeRuntimeUpdatedAt)||0;
+        const webSavedAt=Number(local.webStateSavedAt)||0;
+        if(nativeMatrix&&nativeUpdatedAt>webSavedAt){
+            const merged={...local,crossovers:local.crossovers.slice()};
+            merged.crossovers=merged.crossovers.map((slot,index)=>{
+                const nativeSlot=nativeMatrix.crossovers[index];
+                if(!slot||!nativeSlot)return slot;
+                const localRunning=!!slot.running,nativeRunning=!!nativeSlot.running;
+                const localCoin=String(slot.activeCoin||slot.coin||"").trim().toUpperCase();
+                const nativeCoin=String(nativeSlot.activeCoin||nativeSlot.coin||"").trim().toUpperCase();
+                const localTarget=Number(slot.activeTarget??slot.target);
+                const nativeTarget=Number(nativeSlot.activeTarget??nativeSlot.target);
+                const sameMonitor=localRunning===nativeRunning&&(!localRunning||(
+                    localCoin===nativeCoin&&Number.isFinite(localTarget)&&localTarget===nativeTarget
+                ));
+                const nativeSlotUpdatedAt=Number(nativeSlot.nativeRuntimeUpdatedAt)||0;
+                if(!sameMonitor||!nativeRunning||nativeSlotUpdatedAt<=webSavedAt)return slot;
+                const next={...slot};
+                const nativePrevious=Number(nativeSlot.previousPrice);
+                const nativeLatest=Number(nativeSlot.latestPrice);
+                if(Number.isFinite(nativePrevious)&&nativePrevious>0)next.previousPrice=nativePrevious;
+                if(Number.isFinite(nativeLatest)&&nativeLatest>0)next.latestPrice=nativeLatest;
+                if(nativeSlot.percentageAlertTimes&&typeof nativeSlot.percentageAlertTimes==="object"){
+                    next.percentageAlertTimes={...(slot.percentageAlertTimes||{}),...nativeSlot.percentageAlertTimes};
+                }
+                next.nativeRuntimeUpdatedAt=Number(nativeSlot.nativeRuntimeUpdatedAt)||nativeUpdatedAt;
+                return next;
+            });
+            merged.webStateSavedAt=nativeUpdatedAt;
+            return merged;
+        }
+        return local;
+    }
+    if(nativeMatrix){
+        return {
+            version:1,
+            webStateSavedAt:Number(nativeMatrix.webStateSavedAt)||0,
+            count:Number(nativeMatrix.crossoverCount||nativeMatrix.count||1),
+            crossovers:nativeMatrix.crossovers
+        };
+    }
     return null;
 }
 function crossoverBuffettGuidance(percent){
@@ -25632,6 +25674,12 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
 .logo.rahdata-refreshed::before{content:"✓";font:700 17px/1 Arial,sans-serif!important;color:#6ee7b7!important;-webkit-text-fill-color:#6ee7b7!important}
 @keyframes rahdataLogoSpin{to{transform:translate(-50%,-50%) rotate(360deg)}}
 @media(max-width:700px){
+ /* The refresh control is moved into the BACK/LIST toolbar by the script
+    at the end of the document. Hide its temporary header position from the
+    very first layout so slow phones never paint it on a separate row. Once
+    moved, this direct-child selector no longer matches and the control is
+    shown in its final fixed-size slot. */
+ header > .logo{display:none!important}
  .logo{width:37px!important;height:37px!important;min-width:37px!important;min-height:37px!important;flex-basis:37px!important;top:0!important;align-self:center!important;margin:0!important}
  /* The logo is moved into the action toolbar on mobile. Do not rely on
     nth-child(): that changes the header child positions after the move.
