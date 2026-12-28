@@ -14270,68 +14270,39 @@ function globalPulseNotifyKey(date,event){
 }
 async function globalPulseCheckIranNotification(now){
     if(!globalPulseNotificationAllowed(now)) return;
-    const state=globalPulseIranState(now);
-    // While the market is open, state.target points to today's closing time;
-    // do not return early or the Iran close reminder can never be evaluated.
-    if(!state.target) return;
+    // Android's Tehran-time AlarmManager delivers all five events offline and
+    // forwards the same English text to the visible WebView. Avoid duplicates.
+    if(window.AndroidNotifications && typeof window.AndroidNotifications.showNotification==="function") return;
     const p=globalPulseParts(now,GLOBAL_PULSE_IRAN_TZ);
+    const day=(new Date(`${p.year}-${globalPulsePad(p.month)}-${globalPulsePad(p.day)}T00:00:00Z`)).getUTCDay();
+    if(![0,1,2,3,6].includes(day)) return; // Saturday through Wednesday
     const minute=p.hour*60+p.minute+p.second/60;
-    const open=GLOBAL_PULSE_IRAN_OPEN_MIN;
-    let event=null;
-    // Iran pre-opening begins at 08:45 Tehran: notify at 08:44 (one minute before).
-    // Keep the existing 08:59 alert for one minute before continuous trading.
-    if(minute>=8*60+44 && minute<8*60+45) event="preopen1";
-    else if(minute>=open-1.5 && minute<open) event="open1";
-    // Closing alert: 5 minutes before the Iran market closes at 13:00 Tehran.
-    else if(minute>=GLOBAL_PULSE_IRAN_CLOSE_MIN-5 && minute<GLOBAL_PULSE_IRAN_CLOSE_MIN-4) event="close5";
-    else if(minute>=GLOBAL_PULSE_IRAN_CLOSE_MIN && minute<GLOBAL_PULSE_IRAN_CLOSE_MIN+1) event="closed";
+    let event=null, title="🇮🇷 IRAN MARKET", message="";
+    if(minute>=8*60+40 && minute<8*60+41){
+        event="preopen5"; message="Iran Market Pre-Opening in 5 Minutes";
+    }else if(minute>=8*60+44 && minute<8*60+45){
+        event="preopen1"; message="Iran Market Pre-Opening in 1 Minute";
+    }else if(minute>=8*60+59 && minute<9*60){
+        event="open1"; message="Iran Market Opening in 1 Minute";
+    }else if(minute>=12*60+55 && minute<12*60+56){
+        event="close5"; message="Iran Market Closing in 5 Minutes";
+    }else if(minute>=12*60+59 && minute<13*60){
+        event="close1"; message="Iran Market Closing in 1 Minute";
+    }
     if(!event) return;
-    // Android AlarmManager is authoritative for the 12:55 and 13:00 alerts.
-    // The WebView must not post a second copy of the same market milestone.
-    if((event==="close5"||event==="closed") && window.AndroidNotifications &&
-       typeof window.AndroidNotifications.showNotification==="function") return;
-    const eventKey=event==="close5"?"close5_1300":event==="closed"?"closed_1300":event;
-    const key=globalPulseNotifyKey(now,eventKey), storageKey="globalPulseIranNotice-v3";
-    let claimedKey=null;
+    const key=globalPulseNotifyKey(now,event), storageKey="globalPulseIranNotice-v4";
     try{
         const last=localStorage.getItem(storageKey);
         const sent=new Set(last?last.split("|"):[]);
         if(sent.has(key)) return;
-        let title, message;
-        if(event==="close5"){
-            title="🇮🇷 ↓ IRAN MARKET";
-            message="Iran market closes in 5 minutes • 13:00 Tehran";
-        }else if(event==="closed"){
-            title="🇮🇷 IRAN MARKET • CLOSED";
-            message="Iran market trading session has ended • 13:00 Tehran";
-        }else if(event==="preopen1"){
-            title="🇮🇷 ↑ IRAN MARKET • PRE-OPEN";
-            message="Iran market pre-opening starts in 1 minute • 08:45 Tehran";
-        }else{
-            title="🇮🇷 ↑ IRAN MARKET • OPEN";
-            message="Iran market opens in 1 minute • 09:00 Tehran";
-        }
-        // Claim the event synchronously BEFORE awaiting the notification bridge.
-        // The market clock runs every second; without this early write, several
-        // overlapping async checks can all pass sent.has(key) and publish a burst.
         sent.add(key);
-        claimedKey=key;
-        localStorage.setItem(storageKey,Array.from(sent).slice(-12).join("|"));
-        const delivered=await sendDashboardNotification(title,message,"./icon-192.png","GLOBAL_TIME");
+        localStorage.setItem(storageKey,Array.from(sent).slice(-20).join("|"));
+        const delivered=await sendDashboardNotification(title,message,"./icon-192.png","IRAN_MARKET_TIME");
         if(delivered===false){
             sent.delete(key);
-            localStorage.setItem(storageKey,Array.from(sent).slice(-12).join("|"));
+            localStorage.setItem(storageKey,Array.from(sent).slice(-20).join("|"));
         }
-    }catch(e){
-        try{
-            if(claimedKey){
-                const last=localStorage.getItem("globalPulseIranNotice-v3")||"";
-                const sent=new Set(last.split("|").filter(Boolean));
-                sent.delete(claimedKey);
-                localStorage.setItem("globalPulseIranNotice-v3",Array.from(sent).slice(-12).join("|"));
-            }
-        }catch(ignore){}
-    }
+    }catch(e){}
 }
 function globalPulseSessionBoundary(now,def){
     const p=globalPulseParts(now,def.tz);
