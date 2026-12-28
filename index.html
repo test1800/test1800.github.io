@@ -15120,38 +15120,50 @@ function globalPulseParseLineBackup(text){
 async function globalPulseMergeNumericHistory(config,savedRows){
     const incoming=globalPulseExpandNumericHistory(savedRows),db=await globalPulseOpenCacheDB(config.name,config.store);
     try{
-        const existing=await new Promise((resolve,reject)=>{const tx=db.transaction(config.store,'readonly'),req=tx.objectStore(config.store).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error||new Error('Could not read existing numeric history'));});
-        const byTime=new Map();
-        for(const row of globalPulseExpandNumericHistory(existing)){
-            const t=globalPulseHistoryTimestamp(row?.t),v=globalPulseHistoryValue(row?.v);
-            if(Number.isFinite(t)&&Number.isFinite(v))byTime.set(t,Math.round(v));
-        }
-        let changed=false;
-        for(const row of incoming){
-            const t=globalPulseHistoryTimestamp(row?.t),v=globalPulseHistoryValue(row?.v);
-            if(!Number.isFinite(t)||!Number.isFinite(v))continue;
-            const time=Math.round(t),value=Math.round(v);
-            if(byTime.get(time)!==value){byTime.set(time,value);changed=true;}
-        }
-        const recognizedExisting=existing.filter(row=>globalPulseExpandNumericHistory([row]).length>0);
-        const alreadyCanonical=recognizedExisting.length===byTime.size&&recognizedExisting.every(row=>{
-            if(!row||Array.isArray(row.history)||Array.isArray(row.points)||Array.isArray(row.data))return false;
-            const t=globalPulseHistoryTimestamp(row.t),v=globalPulseHistoryValue(row.v);
-            return Number.isFinite(t)&&Number.isFinite(v)&&Math.round(t)===Number(row.t)&&Math.round(v)===Number(row.v)&&String(row.id)===String(Math.round(t))+':'+String(Math.round(v));
+        // Read, merge and write inside ONE read-write transaction. A previous
+        // read-only snapshot followed by a second write transaction could
+        // delete points imported by another writer in the interval between them.
+        let result=0;
+        await new Promise((resolve,reject)=>{
+            const tx=db.transaction(config.store,'readwrite'),store=tx.objectStore(config.store),req=store.getAll();
+            req.onsuccess=()=>{
+                try{
+                    const existing=req.result||[],byTime=new Map();
+                    for(const row of globalPulseExpandNumericHistory(existing)){
+                        const t=globalPulseHistoryTimestamp(row?.t),v=globalPulseHistoryValue(row?.v);
+                        if(Number.isFinite(t)&&Number.isFinite(v))byTime.set(Math.round(t),Math.round(v));
+                    }
+                    let changed=false;
+                    for(const row of incoming){
+                        const t=globalPulseHistoryTimestamp(row?.t),v=globalPulseHistoryValue(row?.v);
+                        if(!Number.isFinite(t)||!Number.isFinite(v))continue;
+                        const time=Math.round(t),value=Math.round(v);
+                        if(!byTime.has(time)){byTime.set(time,value);changed=true;}
+                    }
+                    const recognizedExisting=existing.filter(row=>globalPulseExpandNumericHistory([row]).length>0);
+                    const alreadyCanonical=recognizedExisting.length===byTime.size&&recognizedExisting.every(row=>{
+                        if(!row||Array.isArray(row.history)||Array.isArray(row.points)||Array.isArray(row.data))return false;
+                        const t=globalPulseHistoryTimestamp(row.t),v=globalPulseHistoryValue(row.v);
+                        return Number.isFinite(t)&&Number.isFinite(v)&&Math.round(t)===Number(row.t)&&Math.round(v)===Number(row.v)&&String(row.id)===String(Math.round(t))+':'+String(Math.round(v));
+                    });
+                    if(changed||!alreadyCanonical){
+                        // This deletion is now protected by the same transaction
+                        // that read the rows and constructed the merged snapshot.
+                        for(const row of existing){
+                            if(row?.id===undefined)continue;
+                            if(globalPulseExpandNumericHistory([row]).length)store.delete(row.id);
+                        }
+                        for(const [t,v] of byTime)store.put({id:String(t)+':'+String(v),t,v});
+                    }
+                    result=byTime.size;
+                }catch(error){try{tx.abort()}catch{};reject(error);}
+            };
+            req.onerror=()=>reject(req.error||new Error('Could not read existing numeric history'));
+            tx.oncomplete=resolve;
+            tx.onerror=()=>reject(tx.error||new Error('Numeric history merge failed'));
+            tx.onabort=()=>reject(tx.error||new Error('Numeric history merge aborted'));
         });
-        if(changed||!alreadyCanonical){
-            const tx=db.transaction(config.store,'readwrite'),store=tx.objectStore(config.store);
-            // Remove only rows that this reader can positively identify as history.
-            // Unknown store records are preserved instead of being swept away.
-            for(const row of existing){
-                if(row?.id===undefined)continue;
-                const points=globalPulseExpandNumericHistory([row]);
-                if(points.length)store.delete(row.id);
-            }
-            for(const [t,v] of byTime)store.put({id:String(t)+':'+String(v),t,v});
-            await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Numeric history merge failed'));tx.onabort=()=>reject(tx.error||new Error('Numeric history merge aborted'));});
-        }
-        return byTime.size;
+        return result;
     }finally{db.close();}
 }
 async function globalPulseMergeSymbolHistory(savedRows){
@@ -15159,55 +15171,65 @@ async function globalPulseMergeSymbolHistory(savedRows){
     if(!config)return 0;
     const db=await globalPulseOpenCacheDB(config.name,config.store);
     try{
-        const existing=await new Promise((resolve,reject)=>{const tx=db.transaction(config.store,'readonly'),req=tx.objectStore(config.store).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error||new Error('Could not read existing symbol history'));});
-        const grouped=new Map(),unknown=[];
-        const ensure=(key,symbol='')=>{key=String(key||'');if(!key)return null;if(!grouped.has(key))grouped.set(key,{key,symbol:String(symbol||key.split(':').pop()||key),points:new Map(),template:null,existingTemplate:null,incomingTemplate:null});const item=grouped.get(key);if(symbol)item.symbol=String(symbol);return item;};
-        const addRecord=(row,isIncoming=false)=>{
-            if(!row||typeof row!=='object')return;
-            const key=String(row.key||((Array.isArray(row.history)||Array.isArray(row.points)||Array.isArray(row.data))?row.id:'')||'');
-            if(!key){if(!isIncoming)unknown.push(row);return;}
-            if(globalPulseIsExcludedPlaceholderHistoryKey(key))return;
-            const item=ensure(key,row.symbol||'');
-            const isHistory=Array.isArray(row.history)||Array.isArray(row.points)||Array.isArray(row.data);
-            const points=isHistory?globalPulseExpandHistoryPoints(row):[globalPulseHistoryPoint(row,0)].filter(Boolean);
-            if(isHistory&&points.length){
-                if(isIncoming)item.incomingTemplate=row;
-                else if(!item.existingTemplate)item.existingTemplate=row;
-                if(!item.template||(!item.existingTemplate&&!isIncoming))item.template=row;
-            }
-            for(const point of points)item.points.set(Math.round(point.t),point.v);
-        };
-        existing.forEach(row=>addRecord(row,false));
-        (Array.isArray(savedRows)?savedRows:[]).forEach(row=>addRecord(row,true));
-        const output=[];
-        for(const item of grouped.values()){
-            const ordered=Array.from(item.points.entries()).sort((a,b)=>a[0]-b[0]);
-            // Never replace a non-empty cache row with an empty record when a source
-            // uses a format this version cannot interpret.
-            if(!ordered.length)continue;
-            const maxValue=ordered.reduce((m,p)=>Math.max(m,Math.abs(p[1])),0);
-            const wanted=Math.max(Number(item.existingTemplate?.precision)||0,Number(item.incomingTemplate?.precision)||0,...ordered.map(p=>globalPulseHistoryValueDecimals(p[1])),0);
-            const safe=maxValue>0?Math.max(0,Math.floor(Math.log10(Number.MAX_SAFE_INTEGER/maxValue))):12;
-            const precision=Math.max(0,Math.min(12,wanted,safe)),scale=Math.pow(10,precision);
-            const previous=item.existingTemplate||existing.find(r=>r&&String(r.key||r.id||'')===item.key)||{};
-            const incomingMeta=item.incomingTemplate||{};
-            output.push({...previous,...incomingMeta,id:item.key,key:item.key,symbol:item.symbol,count:ordered.length,precision,history:ordered.map(([t,v])=>[t,Math.round(v*scale)])});
-        }
-        const existingById=new Map(existing.filter(row=>row&&row.id!==undefined).map(row=>[String(row.id),row]));
-        const outputKeys=new Set(output.map(row=>String(row.key)));
-        const tx=db.transaction(config.store,'readwrite'),store=tx.objectStore(config.store);
-        for(const row of existing){
-            const rowKey=String(row?.key||row?.id||'');
-            if(globalPulseIsExcludedPlaceholderHistoryKey(rowKey)&&row?.id!==undefined)store.delete(row.id);
-            else if(row?.id!==undefined&&row?.key&&String(row.id)!==String(row.key)&&outputKeys.has(String(row.key)))store.delete(row.id);
-        }
-        for(const row of output){
-            const previous=existingById.get(String(row.id));
-            const same=!!previous&&String(previous.symbol||'')===String(row.symbol||'')&&Number(previous.count||0)===Number(row.count||0)&&Number(previous.precision||0)===Number(row.precision||0)&&JSON.stringify(previous.history||[])===JSON.stringify(row.history||[])&&JSON.stringify(previous.liveLatest||null)===JSON.stringify(row.liveLatest||null);
-            if(!same)store.put(row);
-        }
-        await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Symbol history merge failed'));tx.onabort=()=>reject(tx.error||new Error('Symbol history merge aborted'));});
-        return output.reduce((sum,row)=>sum+Number(row.count||0),0);
+        // Keep the entire read/merge/compact write atomic with respect to the
+        // chart's own IndexedDB writers and the home-page import routine.
+        let total=0;
+        await new Promise((resolve,reject)=>{
+            const tx=db.transaction(config.store,'readwrite'),store=tx.objectStore(config.store),req=store.getAll();
+            req.onsuccess=()=>{
+                try{
+                    const existing=req.result||[],grouped=new Map();
+                    const ensure=(key,symbol='')=>{key=String(key||'');if(!key)return null;if(!grouped.has(key))grouped.set(key,{key,symbol:String(symbol||key.split(':').pop()||key),points:new Map(),existingTemplate:null,incomingTemplate:null});const item=grouped.get(key);if(symbol)item.symbol=String(symbol);return item;};
+                    const addRecord=(row,isIncoming=false)=>{
+                        if(!row||typeof row!=='object')return;
+                        const key=String(row.key||((Array.isArray(row.history)||Array.isArray(row.points)||Array.isArray(row.data))?row.id:'')||'');
+                        if(!key||globalPulseIsExcludedPlaceholderHistoryKey(key))return;
+                        const item=ensure(key,row.symbol||'');
+                        const isHistory=Array.isArray(row.history)||Array.isArray(row.points)||Array.isArray(row.data);
+                        const points=isHistory?globalPulseExpandHistoryPoints(row):[globalPulseHistoryPoint(row,0)].filter(Boolean);
+                        if(isHistory&&points.length){
+                            if(isIncoming)item.incomingTemplate=row;
+                            else if(!item.existingTemplate)item.existingTemplate=row;
+                        }
+                        // Existing local values have priority; uploaded or remote
+                        // rows may only contribute timestamps that are not present.
+                        for(const point of points){const stamp=Math.round(point.t);if(!isIncoming||!item.points.has(stamp))item.points.set(stamp,point.v);}
+                    };
+                    existing.forEach(row=>addRecord(row,false));
+                    (Array.isArray(savedRows)?savedRows:[]).forEach(row=>addRecord(row,true));
+                    const output=[];
+                    for(const item of grouped.values()){
+                        const ordered=Array.from(item.points.entries()).sort((a,b)=>a[0]-b[0]);
+                        if(!ordered.length)continue;
+                        const maxValue=ordered.reduce((m,p)=>Math.max(m,Math.abs(p[1])),0);
+                        const wanted=Math.max(Number(item.existingTemplate?.precision)||0,Number(item.incomingTemplate?.precision)||0,...ordered.map(p=>globalPulseHistoryValueDecimals(p[1])),0);
+                        const safe=maxValue>0?Math.max(0,Math.floor(Math.log10(Number.MAX_SAFE_INTEGER/maxValue))):12;
+                        const precision=Math.max(0,Math.min(12,wanted,safe)),scale=Math.pow(10,precision);
+                        const previous=item.existingTemplate||existing.find(r=>r&&String(r.key||r.id||'')===item.key)||{};
+                        const incomingMeta=item.incomingTemplate||{};
+                        output.push({...previous,...incomingMeta,id:item.key,key:item.key,symbol:item.symbol,count:ordered.length,precision,history:ordered.map(([t,v])=>[t,Math.round(v*scale)])});
+                    }
+                    const existingById=new Map(existing.filter(row=>row&&row.id!==undefined).map(row=>[String(row.id),row]));
+                    const outputKeys=new Set(output.map(row=>String(row.key)));
+                    for(const row of existing){
+                        const rowKey=String(row?.key||row?.id||'');
+                        if(globalPulseIsExcludedPlaceholderHistoryKey(rowKey)&&row?.id!==undefined)store.delete(row.id);
+                        else if(row?.id!==undefined&&row?.key&&String(row.id)!==String(row.key)&&outputKeys.has(String(row.key)))store.delete(row.id);
+                    }
+                    for(const row of output){
+                        const previous=existingById.get(String(row.id));
+                        const same=!!previous&&String(previous.symbol||'')===String(row.symbol||'')&&Number(previous.count||0)===Number(row.count||0)&&Number(previous.precision||0)===Number(row.precision||0)&&JSON.stringify(previous.history||[])===JSON.stringify(row.history||[])&&JSON.stringify(previous.liveLatest||null)===JSON.stringify(row.liveLatest||null);
+                        if(!same)store.put(row);
+                    }
+                    total=output.reduce((sum,row)=>sum+Number(row.count||0),0);
+                }catch(error){try{tx.abort()}catch{};reject(error);}
+            };
+            req.onerror=()=>reject(req.error||new Error('Could not read existing symbol history'));
+            tx.oncomplete=resolve;
+            tx.onerror=()=>reject(tx.error||new Error('Symbol history merge failed'));
+            tx.onabort=()=>reject(tx.error||new Error('Symbol history merge aborted'));
+        });
+        return total;
     }finally{db.close();}
 }
 function globalPulseParseFinancialRecordRows(raw){
@@ -23140,24 +23162,30 @@ if (
     const db=await openHistoryDB();
     try{const tx=db.transaction(DB_STORE,'readwrite'),store=tx.objectStore(DB_STORE);for(const p of points){if(valid(p)){const t=Number(p.t),v=Math.round(Number(p.v));store.put({id:t+':'+v,t,v});}}await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('IndexedDB write failed'));tx.onabort=()=>reject(tx.error||new Error('IndexedDB write aborted'));});}finally{db.close();}
   }
-  // Remote history is authoritative for an identical timestamp. Replace corrected
-  // Worker values instead of averaging them with an older cached value.
+  // Cache-first history policy: remote sources may add missing timestamps, but
+  // they must never replace a point already restored/imported into local cache.
   async function replaceRemotePoints(points){
     const validPoints=(Array.isArray(points)?points:[]).filter(valid).map(p=>({t:Math.round(Number(p.t)),v:Math.round(Number(p.v))}));
     if(!validPoints.length)return 0;
-    const byTime=new Map(validPoints.map(p=>[p.t,p]));
-    const db=await openHistoryDB();
+    const incoming=new Map(validPoints.map(p=>[p.t,p]));
+    const db=await openHistoryDB();let added=[];
     try{
-      const oldRows=await new Promise((resolve,reject)=>{const tx=db.transaction(DB_STORE,'readonly'),req=tx.objectStore(DB_STORE).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error||new Error('Could not inspect cached history'));});
-      const tx=db.transaction(DB_STORE,'readwrite'),store=tx.objectStore(DB_STORE);
-      for(const row of oldRows){if(byTime.has(Math.round(Number(row.t))))store.delete(row.id);}
-      for(const point of byTime.values())store.put({id:point.t+':'+point.v,t:point.t,v:point.v});
-      await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Remote history update failed'));tx.onabort=()=>reject(tx.error||new Error('Remote history update aborted'));});
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction(DB_STORE,'readwrite'),store=tx.objectStore(DB_STORE),req=store.getAll();
+        req.onsuccess=()=>{
+          try{
+            const existingTimes=new Set((req.result||[]).map(row=>Math.round(Number(row?.t))).filter(Number.isFinite));
+            added=Array.from(incoming.values()).filter(point=>!existingTimes.has(point.t));
+            for(const point of added)store.put({id:point.t+':'+point.v,t:point.t,v:point.v});
+          }catch(error){try{tx.abort()}catch{};reject(error);}
+        };
+        req.onerror=()=>reject(req.error||new Error('Could not inspect cached history'));
+        tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Remote history update failed'));tx.onabort=()=>reject(tx.error||new Error('Remote history update aborted'));
+      });
     }finally{db.close();}
-    const replaced=new Set(byTime.keys());
-    historyCache=cleanHistory(read().filter(p=>!replaced.has(Math.round(Number(p.t)))).concat(Array.from(byTime.values())));
+    if(added.length)historyCache=cleanHistory(read().concat(added));
     scheduleDraw();
-    return byTime.size;
+    return added.length;
   }
   async function migrateHistoryToRoundedIntegers(db, points){
     const migrationKey='financialDashboardPriceHistoryRoundedIntegersV1';
@@ -23166,7 +23194,17 @@ if (
     if(!normalized.length)return;
     await new Promise((resolve,reject)=>{
       const tx=db.transaction(DB_STORE,'readwrite'),store=tx.objectStore(DB_STORE),req=store.getAll();
-      req.onsuccess=()=>{for(const row of req.result||[]){if(row&&row.id!==undefined&&expandHistoryCacheRows([row]).length)store.delete(row.id);}for(const p of normalized){const t=p.t,v=p.v;store.put({id:t+':'+v,t,v});}};
+      req.onsuccess=()=>{
+        try{
+          // Merge the snapshot passed by loadHistory with the rows that exist
+          // NOW inside this transaction. Never rewrite from a stale snapshot.
+          const byTime=new Map();
+          for(const row of expandHistoryCacheRows(req.result||[]))if(valid(row))byTime.set(Math.round(Number(row.t)),Math.round(Number(row.v)));
+          for(const point of normalized)if(!byTime.has(point.t))byTime.set(point.t,point.v);
+          for(const row of req.result||[])if(row&&row.id!==undefined&&expandHistoryCacheRows([row]).length)store.delete(row.id);
+          for(const [t,v] of byTime)store.put({id:t+':'+v,t,v});
+        }catch(error){try{tx.abort()}catch{};reject(error);}
+      };
       req.onerror=()=>reject(req.error||new Error('Could not inspect cached history before migration'));
       tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Rounded-history migration failed'));tx.onabort=()=>reject(tx.error||new Error('Rounded-history migration aborted'));
     });
@@ -23841,41 +23879,56 @@ if (
     const db=await openHistoryDB();
     try{const tx=db.transaction(DB_STORE,'readwrite'),store=tx.objectStore(DB_STORE);for(const p of points){if(valid(p)){const t=Number(p.t),v=Math.round(Number(p.v));store.put({id:t+':'+v,t,v});}}await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('IndexedDB write failed'));tx.onabort=()=>reject(tx.error||new Error('IndexedDB write aborted'));});}finally{db.close();}
   }
-  // Remote history is authoritative for an identical timestamp. Replace corrected
-  // Worker values instead of averaging them with an older cached value.
+  // Cache-first history policy: remote sources may add missing timestamps, but
+  // they must never replace a point already restored/imported into local cache.
   async function replaceRemotePoints(points){
     const validPoints=(Array.isArray(points)?points:[]).filter(valid).map(p=>({t:Math.round(Number(p.t)),v:Math.round(Number(p.v))}));
     if(!validPoints.length)return 0;
-    const byTime=new Map(validPoints.map(p=>[p.t,p]));
-    const db=await openHistoryDB();
+    const incoming=new Map(validPoints.map(p=>[p.t,p]));
+    const db=await openHistoryDB();let added=[];
     try{
-      const oldRows=await new Promise((resolve,reject)=>{const tx=db.transaction(DB_STORE,'readonly'),req=tx.objectStore(DB_STORE).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error||new Error('Could not inspect cached history'));});
-      const tx=db.transaction(DB_STORE,'readwrite'),store=tx.objectStore(DB_STORE);
-      for(const row of oldRows){if(byTime.has(Math.round(Number(row.t))))store.delete(row.id);}
-      for(const point of byTime.values())store.put({id:point.t+':'+point.v,t:point.t,v:point.v});
-      await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Remote history update failed'));tx.onabort=()=>reject(tx.error||new Error('Remote history update aborted'));});
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction(DB_STORE,'readwrite'),store=tx.objectStore(DB_STORE),req=store.getAll();
+        req.onsuccess=()=>{
+          try{
+            const existingTimes=new Set((req.result||[]).map(row=>Math.round(Number(row?.t))).filter(Number.isFinite));
+            added=Array.from(incoming.values()).filter(point=>!existingTimes.has(point.t));
+            for(const point of added)store.put({id:point.t+':'+point.v,t:point.t,v:point.v});
+          }catch(error){try{tx.abort()}catch{};reject(error);}
+        };
+        req.onerror=()=>reject(req.error||new Error('Could not inspect cached history'));
+        tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Remote history update failed'));tx.onabort=()=>reject(tx.error||new Error('Remote history update aborted'));
+      });
     }finally{db.close();}
-    const replaced=new Set(byTime.keys());
-    historyCache=cleanHistory(read().filter(p=>!replaced.has(Math.round(Number(p.t)))).concat(Array.from(byTime.values())));
+    if(added.length)historyCache=cleanHistory(read().concat(added));
     scheduleDraw();
-    return byTime.size;
+    return added.length;
   }
   async function migrateHistoryToRoundedIntegers(db, points){
-    // Preserve every distinct cached Coin timestamp. Older builds removed valid
-    // points by enforcing a two-minute spacing; this migration only normalizes
-    // duplicate timestamps and rewrites recognized rows into the canonical form.
+    // Preserve every distinct Coin timestamp, including rows imported after
+    // loadHistory took its initial snapshot. Read and rewrite atomically.
     const migrationKey='financialDashboardCoinHistoryPreserveAllPointsV2';
     try{if(localStorage.getItem(migrationKey)==='1')return points;}catch(e){}
     const normalized=cleanHistory(Array.isArray(points)?points:[]);
     if(!normalized.length)return points;
+    let merged=normalized;
     await new Promise((resolve,reject)=>{
       const tx=db.transaction(DB_STORE,'readwrite'),store=tx.objectStore(DB_STORE),req=store.getAll();
-      req.onsuccess=()=>{for(const row of req.result||[]){if(row&&row.id!==undefined&&expandHistoryCacheRows([row]).length)store.delete(row.id);}for(const point of normalized){const t=Number(point.t),v=Math.round(Number(point.v));store.put({id:t+':'+v,t,v});}};
+      req.onsuccess=()=>{
+        try{
+          const byTime=new Map();
+          for(const point of expandHistoryCacheRows(req.result||[]))if(valid(point))byTime.set(Math.round(Number(point.t)),Math.round(Number(point.v)));
+          for(const point of normalized)if(!byTime.has(Number(point.t)))byTime.set(Math.round(Number(point.t)),Math.round(Number(point.v)));
+          merged=cleanHistory(Array.from(byTime.entries()).map(([t,v])=>({t,v})));
+          for(const row of req.result||[])if(row&&row.id!==undefined&&expandHistoryCacheRows([row]).length)store.delete(row.id);
+          for(const point of merged){const t=Number(point.t),v=Math.round(Number(point.v));store.put({id:t+':'+v,t,v});}
+        }catch(error){try{tx.abort()}catch{};reject(error);}
+      };
       req.onerror=()=>reject(req.error||new Error('Could not inspect Coin history before migration'));
       tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Coin history migration failed'));tx.onabort=()=>reject(tx.error||new Error('Coin history migration aborted'));
     });
     try{localStorage.setItem(migrationKey,'1');}catch(e){}
-    return normalized;
+    return merged;
   }
   async function loadHistory(){
     let legacy=[];try{const a=JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]');if(Array.isArray(a))legacy=expandHistoryCacheRows(a);}catch(e){}
@@ -25878,8 +25931,8 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
    if(!logo.isConnected||logo.dataset.rahRefreshToken!==refreshToken)return;
    logo.classList.remove('rahdata-refreshing');delete logo.dataset.rahRefreshing;
    logo.removeAttribute('aria-busy');logo.title='Refresh request did not complete';
-  },10000);
-  // The host reloads only the chart iframe. Its first load step restores cache.
+  },120000);
+  // The host reloads the chart iframe cache-first, then completes history synchronization.
  };
  logo.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();refresh()});
  logo.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();refresh()}});
@@ -26881,48 +26934,57 @@ const alertButton=$("alerts");if(alertButton)alertButton.onclick=openManager;
   if(!key)return null;
   const db=await openSymbolChartDB();
   try{
-   const all=await new Promise((resolve,reject)=>{const tx=db.transaction(SYMBOL_CHART_STORE,'readonly'),req=tx.objectStore(SYMBOL_CHART_STORE).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error||new Error('Symbol history read failed'))});
-   const ownedRecords=all.filter(row=>row&&(
-    String(row.key||'')===String(key)||(!row.key&&String(row.id||'')===String(key))
-   )&&(Array.isArray(row.history)||Array.isArray(row.points)||Array.isArray(row.data)));
-   const compact=ownedRecords.find(row=>String(row.id||'')===String(key)&&String(row.key||'')===String(key))
-    ||ownedRecords.find(row=>String(row.id||'')===String(key))||ownedRecords[0]||null;
-   const legacy=all.filter(row=>row&&String(row.key||'')===String(key)&&!(Array.isArray(row.history)||Array.isArray(row.points)||Array.isArray(row.data))&&globalPulseHistoryPoint(row,0));
-   const byTime=new Map();
-   const addOwnedPoint=(t,v)=>{t=globalPulseHistoryTimestamp(t);v=globalPulseHistoryValue(v);if(!Number.isFinite(t)||t<=0||!Number.isFinite(v))return;const timestamp=Math.round(t);byTime.set(timestamp,v)};
-   // A symbol can have multiple old cache rows or chunks. Merge every row owned
-   // by this exact key instead of silently reading only the first matching row.
-   for(const row of ownedRecords)for(const point of symbolChartDecodeRecord(row))addOwnedPoint(point.t,point.v);
-   for(const row of legacy){const point=globalPulseHistoryPoint(row,0);if(point)addOwnedPoint(point.t,point.v);}
-   // A caller may only append points owned by this exact symbol key. This
-   // prevents another asset's batch from being copied into this chart.
-   for(const point of Array.isArray(points)?points:[]){
-    if(!point)continue;
-    const owner=String(point.key||'');
-    if(owner&&owner!==String(key))continue;
-    addOwnedPoint(point.t,point.v??point.c);
-   }
-   const ordered=Array.from(byTime.entries()).sort((a,b)=>a[0]-b[0]);
-   if(!ordered.length)return compact;
-   const maxValue=ordered.reduce((m,p)=>Math.max(m,Math.abs(p[1])),0);
-   const wantedPrecision=Math.max(...ownedRecords.map(row=>Number(row.precision)||0),...ordered.map(p=>symbolChartDecimals(p[1])),0);
-   const safePrecision=maxValue>0?Math.max(0,Math.floor(Math.log10(Number.MAX_SAFE_INTEGER/maxValue))):12;
-   const precision=Math.max(0,Math.min(12,wantedPrecision,safePrecision));
-   const scale=Math.pow(10,precision),history=ordered.map(([t,v])=>[t,Math.round(v*scale)]);
-   const expected=symbolChartExpectedItem(key);
-   const liveSource=ownedRecords.find(row=>row.liveLatest)?.liveLatest||compact?.liveLatest;
-   const oldDecoded=ownedRecords.flatMap(row=>symbolChartDecodeRecord(row));
-   const canonicalOnly=ownedRecords.length===1&&ownedRecords[0]===compact&&!legacy.length&&Array.isArray(compact?.history)&&!Array.isArray(compact?.points)&&!Array.isArray(compact?.data);
-   const unchanged=canonicalOnly&&oldDecoded.length===ordered.length&&oldDecoded.every((point,index)=>Math.round(Number(point.t))===ordered[index][0]&&Number(point.v)===ordered[index][1])&&String(compact.symbol||'')===String(symbolHint||compact.symbol||expected?.symbol||key.split(':').pop()||key);
-   if(unchanged)return compact;
-   const validPreviousLive=!!expected&&liveSource&&liveSource.ownerKey===key&&liveSource.source==='dashboard-item-v2'&&liveSource.symbol===String(expected.symbol)&&Number.isFinite(Number(liveSource.t))&&Number(liveSource.t)>0&&Number.isFinite(Number(liveSource.v))&&Number(liveSource.v)>0;
-   const record={id:key,key,symbol:String(symbolHint||compact?.symbol||points.find(point=>point&&point.symbol)?.symbol||expected?.symbol||key.split(':').pop()||key),count:history.length,precision,history,liveSchema:SYMBOL_CHART_LIVE_SCHEMA,liveLatest:validPreviousLive?{t:Number(liveSource.t),v:Number(liveSource.v),source:'dashboard-item-v2',ownerKey:key,symbol:String(expected.symbol)}:null};
-   const tx=db.transaction(SYMBOL_CHART_STORE,'readwrite'),store=tx.objectStore(SYMBOL_CHART_STORE);
-   store.put(record);
-   for(const row of ownedRecords){if(row?.id!==undefined&&String(row.id)!==String(key))store.delete(row.id);}
-   for(const row of legacy){if(row?.id!==undefined&&String(row.id)!==String(key))store.delete(row.id);}
-   await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Compact symbol history write failed'));tx.onabort=()=>reject(tx.error||new Error('Compact symbol history write aborted'))});
-   return record;
+   let result=null;
+   await new Promise((resolve,reject)=>{
+    // Atomic read/merge/write: an older compact snapshot must never overwrite
+    // a history import or remote merge that completed while compaction waited.
+    const tx=db.transaction(SYMBOL_CHART_STORE,'readwrite'),store=tx.objectStore(SYMBOL_CHART_STORE),req=store.getAll();
+    req.onsuccess=()=>{
+     try{
+      const all=req.result||[];
+      const ownedRecords=all.filter(row=>row&&(
+       String(row.key||'')===String(key)||(!row.key&&String(row.id||'')===String(key))
+      )&&(Array.isArray(row.history)||Array.isArray(row.points)||Array.isArray(row.data)));
+      const compact=ownedRecords.find(row=>String(row.id||'')===String(key)&&String(row.key||'')===String(key))
+       ||ownedRecords.find(row=>String(row.id||'')===String(key))||ownedRecords[0]||null;
+      const legacy=all.filter(row=>row&&String(row.key||'')===String(key)&&!(Array.isArray(row.history)||Array.isArray(row.points)||Array.isArray(row.data))&&globalPulseHistoryPoint(row,0));
+      const byTime=new Map();
+      const addOwnedPoint=(t,v)=>{t=globalPulseHistoryTimestamp(t);v=globalPulseHistoryValue(v);if(!Number.isFinite(t)||t<=0||!Number.isFinite(v))return;const timestamp=Math.round(t);byTime.set(timestamp,v)};
+      for(const row of ownedRecords)for(const point of symbolChartDecodeRecord(row))addOwnedPoint(point.t,point.v);
+      for(const row of legacy){const point=globalPulseHistoryPoint(row,0);if(point)addOwnedPoint(point.t,point.v);}
+      for(const point of Array.isArray(points)?points:[]){
+       if(!point)continue;
+       const owner=String(point.key||'');
+       if(owner&&owner!==String(key))continue;
+       addOwnedPoint(point.t,point.v??point.c);
+      }
+      const ordered=Array.from(byTime.entries()).sort((a,b)=>a[0]-b[0]);
+      if(!ordered.length){result=compact;return;}
+      const maxValue=ordered.reduce((m,p)=>Math.max(m,Math.abs(p[1])),0);
+      const wantedPrecision=Math.max(...ownedRecords.map(row=>Number(row.precision)||0),...ordered.map(p=>symbolChartDecimals(p[1])),0);
+      const safePrecision=maxValue>0?Math.max(0,Math.floor(Math.log10(Number.MAX_SAFE_INTEGER/maxValue))):12;
+      const precision=Math.max(0,Math.min(12,wantedPrecision,safePrecision));
+      const scale=Math.pow(10,precision),history=ordered.map(([t,v])=>[t,Math.round(v*scale)]);
+      const expected=symbolChartExpectedItem(key);
+      const liveSource=ownedRecords.find(row=>row.liveLatest)?.liveLatest||compact?.liveLatest;
+      const oldDecoded=ownedRecords.flatMap(row=>symbolChartDecodeRecord(row));
+      const canonicalOnly=ownedRecords.length===1&&ownedRecords[0]===compact&&!legacy.length&&Array.isArray(compact?.history)&&!Array.isArray(compact?.points)&&!Array.isArray(compact?.data);
+      const unchanged=canonicalOnly&&oldDecoded.length===ordered.length&&oldDecoded.every((point,index)=>Math.round(Number(point.t))===ordered[index][0]&&Number(point.v)===ordered[index][1])&&String(compact.symbol||'')===String(symbolHint||compact.symbol||expected?.symbol||key.split(':').pop()||key);
+      if(unchanged){result=compact;return;}
+      const validPreviousLive=!!expected&&liveSource&&liveSource.ownerKey===key&&liveSource.source==='dashboard-item-v2'&&liveSource.symbol===String(expected.symbol)&&Number.isFinite(Number(liveSource.t))&&Number(liveSource.t)>0&&Number.isFinite(Number(liveSource.v))&&Number(liveSource.v)>0;
+      const record={id:key,key,symbol:String(symbolHint||compact?.symbol||points.find(point=>point&&point.symbol)?.symbol||expected?.symbol||key.split(':').pop()||key),count:history.length,precision,history,liveSchema:SYMBOL_CHART_LIVE_SCHEMA,liveLatest:validPreviousLive?{t:Number(liveSource.t),v:Number(liveSource.v),source:'dashboard-item-v2',ownerKey:key,symbol:String(expected.symbol)}:null};
+      store.put(record);
+      for(const row of ownedRecords){if(row?.id!==undefined&&String(row.id)!==String(key))store.delete(row.id);}
+      for(const row of legacy){if(row?.id!==undefined&&String(row.id)!==String(key))store.delete(row.id);}
+      result=record;
+     }catch(error){try{tx.abort()}catch{};reject(error);}
+    };
+    req.onerror=()=>reject(req.error||new Error('Symbol history read failed'));
+    tx.oncomplete=resolve;
+    tx.onerror=()=>reject(tx.error||new Error('Compact symbol history write failed'));
+    tx.onabort=()=>reject(tx.error||new Error('Compact symbol history write aborted'));
+   });
+   return result;
   }finally{db.close()}
  }
  async function saveSymbolChartPoints(key,points,symbol=''){
@@ -28272,31 +28334,63 @@ async function rahLiveCommodity(item,generation){
   });
  });
  window.addEventListener('message',e=>{const incoming=e.data;const nestedPaneMessage=!!(incoming&&incoming.type==='rahdata-nested-pane-message');const paneIndex=nestedPaneMessage?Number(incoming.paneIndex):rahMultiIndexForSource(e.source);const sharedShellSource=rahMultiShellMode&&rahMultiShellFrame?.contentWindow===e.source;const cachedSource=Array.from(rahChartFrameCache.values()).some(f=>f&&f.contentWindow===e.source);if(!nestedPaneMessage&&!sharedShellSource&&!cachedSource&&paneIndex<0)return;const d=nestedPaneMessage?incoming.data:incoming;if(d&&d.type==='rahdata-logo-refresh-request'){
- if(rahMultiShellMode&&rahMultiPanes.length){
-  // A click on RAHDATA applies both chart actions to every pane, not only
-  // the pane whose title received the click.
-  const refreshIndices=rahMultiPanes.map((_,i)=>i);
-  rahMultiSavePaneStates();
-  refreshIndices.forEach(i=>{try{rahMultiPanes[i]?.frame?.contentWindow?.postMessage({type:'rahdata-logo-refresh-actions'},'*')}catch{}});
-  setTimeout(()=>{
-   refreshIndices.forEach(i=>{try{rahMultiPanes[i]?.frame?.contentWindow?.postMessage({type:'rahdata-persist-now'},'*')}catch{}});
-   setTimeout(()=>{
-    refreshIndices.forEach(i=>{const pane=rahMultiPanes[i];if(!pane?.frame?.isConnected)return;pane.docKey='';rahMultiLoadPane(i,pane.mode,pane.item)});
-    rahMultiPostPaneStates();rahMultiSavePaneStates();
-   },90);
-  },130);
- }else{
-  const target=Array.from(rahChartFrameCache.values()).find(candidate=>candidate&&candidate.contentWindow===e.source)||frame;
-  const currentSrcdoc=target?.srcdoc;
-  try{target?.contentWindow?.postMessage({type:'rahdata-logo-refresh-actions'},'*')}catch{}
-  setTimeout(()=>{
+ const runCacheFirstRefresh=async()=>{
+  const extra=[];
+  if(activeSymbol?.type==='crypto'&&activeSymbol.symbol)extra.push(activeSymbol.symbol);
+  if(rahMultiShellMode&&rahMultiPanes.length){
+   const indices=rahMultiPanes.map((_,i)=>i);
+   rahMultiSavePaneStates();
+   indices.forEach(i=>{try{rahMultiPanes[i]?.frame?.contentWindow?.postMessage({type:'rahdata-logo-refresh-actions'},'*')}catch{}});
+   await new Promise(resolve=>setTimeout(resolve,130));
+   indices.forEach(i=>{try{rahMultiPanes[i]?.frame?.contentWindow?.postMessage({type:'rahdata-persist-now'},'*')}catch{}});
+   await new Promise(resolve=>setTimeout(resolve,100));
+   const loads=indices.map(i=>new Promise(resolve=>{
+    const pane=rahMultiPanes[i];if(!pane?.frame?.isConnected){resolve();return;}
+    const target=pane.frame;let done=false;const finish=()=>{if(done)return;done=true;resolve()};
+    target.addEventListener('load',finish,{once:true});setTimeout(finish,8000);
+    pane.docKey='';rahMultiLoadPane(i,pane.mode,pane.item);
+   }));
+   rahMultiPostPaneStates();rahMultiSavePaneStates();
+   await Promise.all(loads);
+  }else{
+   const target=Array.from(rahChartFrameCache.values()).find(candidate=>candidate&&candidate.contentWindow===e.source)||frame;
+   const html=String(target?.srcdoc||'');
+   try{target?.contentWindow?.postMessage({type:'rahdata-logo-refresh-actions'},'*')}catch{}
+   await new Promise(resolve=>setTimeout(resolve,130));
    try{target?.contentWindow?.postMessage({type:'rahdata-persist-now'},'*')}catch{}
-   setTimeout(()=>{
-    if(!target||!target.isConnected)return;
-    try{rahWatchFrame(target,String(currentSrcdoc||target.srcdoc||'').replace(/\x3Cscript>\(function rahFrameMonitor[\s\S]*?<\/script>/,''))}catch(error){componentIssue('rah-start');console.warn('RAHDATA iframe refresh failed',error)}
-   },90);
-  },130);
- }
+   await new Promise(resolve=>setTimeout(resolve,100));
+   if(target?.isConnected){
+    const loaded=new Promise(resolve=>{let done=false;const finish=()=>{if(done)return;done=true;resolve()};target.addEventListener('load',finish,{once:true});setTimeout(finish,8000)});
+    rahWatchFrame(target,html.replace(/<script>\(function rahFrameMonitor[\s\S]*?<\/script>/,''));
+    await loaded;
+   }
+  }
+  // First render is always from the complete local cache. Only after that do we
+  // fetch the online sources; their merge is additive and cannot erase cached timestamps.
+  let syncResult=null;
+  try{syncResult=await globalPulseRefreshAllHistorySources(extra)}
+  catch(error){console.warn('RAHDATA full history refresh failed; local cache remains active',error)}
+  if(syncResult?.failures?.length)console.warn('RAHDATA refresh completed with source failures; successful sources were merged',syncResult.failures);
+  if(rahMultiShellMode&&rahMultiPanes.length){
+   for(const pane of rahMultiPanes){
+    if(!pane?.frame?.isConnected)continue;
+    if(pane.mode==='symbol'&&pane.item)await rahMultiSendCachedSymbol(pane);
+    else if(pane.mode==='usd'||pane.mode==='coin'){
+     try{pane.frame.contentWindow?.postMessage({type:'rahdata-persist-now'},'*')}catch{}
+     // A second document load re-reads the just-merged numeric history stores.
+     const target=pane.frame,doc=String(target.srcdoc||'');
+     rahWatchFrame(target,doc.replace(/<script>\(function rahFrameMonitor[\s\S]*?<\/script>/,''));
+    }
+   }
+  }else if(current==='symbol'&&activeSymbol){
+   try{await sendActiveSymbolData(rahMultiTimeframe(frame),false)}catch(error){console.warn('RAHDATA final symbol cache re-hydration failed',error)}
+  }else if(frame?.isConnected){
+   const target=frame,doc=String(target.srcdoc||'');
+   try{rahWatchFrame(target,doc.replace(/<script>\(function rahFrameMonitor[\s\S]*?<\/script>/,''))}catch(error){console.warn('RAHDATA final chart cache reload failed',error)}
+  }
+  rahMultiPostPaneStates();rahMultiSavePaneStates();
+ };
+ void runCacheFirstRefresh().catch(error=>console.warn('RAHDATA R refresh sequence failed; existing chart data retained',error));
  return;
 }if(sharedShellSource&&d&&d.type==='rahdata-shared-control'){rahMultiForwardControl(d);return}if(sharedShellSource&&d&&d.type==='rahdata-pane-activate')return;if(sharedShellSource&&d&&d.type==='rahdata-symbol-request')return;if(paneIndex>=0&&rahMultiLayoutCount>1&&d&&d.type==='rahdata-pane-activate'){if(paneIndex!==rahMultiActiveIndex)rahMultiActivatePane(paneIndex,true);return}if(d&&d.type==='rahdata-layout-change'){if(paneIndex>=0&&rahMultiShellMode&&paneIndex!==rahMultiActiveIndex)rahMultiActivatePane(paneIndex,false);rahSetChartLayout(d.count);return}if(paneIndex>=0&&rahMultiLayoutCount>1&&paneIndex!==rahMultiActiveIndex&&(d==='rahdata:usd'||d==='rahdata:coin'||(d&&['rahdata-symbol-tab-click','rahdata-show-list','rahdata-select-symbol','rahdata-select-external-symbol','rahdata-select-tse-market-symbol'].includes(d.type))))rahMultiActivatePane(paneIndex,false);if(d&&d.type==='rahdata-tse-market-search'){const source=ev.source,requestId=String(d.requestId||''),query=String(d.query||'').trim();(async()=>{const normalizeTseQuery=value=>String(value||'').normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u064B-\u065F\u0670]/g,'').replace(/[\s\u200c\u200f\u200e]+/g,'').toLocaleUpperCase('fa-IR');const normalized=normalizeTseQuery(query);const globalTse=typeof globalSymbolCatalog==='function'?globalSymbolCatalog().filter(x=>x&&x.type==='tse'):[];const known=[...globalPulseTsetmcGetSlots(),...globalTse,...(Array.isArray(globalPulseTsetmcEditorResults)?globalPulseTsetmcEditorResults:[]),...(typeof rahTseMarketCatalog!=='undefined'?[...rahTseMarketCatalog.values()]:[])];const configured=known.filter(x=>x&&(x.insCode||x.instrumentCode)&&x.symbol).filter(x=>{const symbol=normalizeTseQuery(x.symbol),name=normalizeTseQuery(x.name||x.companyName||x.symbol);return symbol.includes(normalized)||name.includes(normalized)||normalized.includes(symbol)}).map(x=>({insCode:String(x.insCode||x.instrumentCode),symbol:String(x.symbol),name:String(x.name||x.companyName||x.symbol),flowTitle:String(x.flowTitle||''),flow:Number(x.flow||0)}));const toItems=rows=>{const seen=new Set(),items=[];for(const raw of rows){const item=registerTseMarketSymbol(raw);if(!item||seen.has(item.key))continue;seen.add(item.key);items.push(item)}return items};let items=toItems(configured);try{source?.postMessage({type:'rahdata-tse-market-search-results',requestId,items,pending:true},'*')}catch{}let searched=[],searchError=null;try{if(/^\d{8,}$/.test(query)){const direct=await Promise.race([globalPulseTsetmcGetInstrumentInfo(query),new Promise((_,reject)=>setTimeout(()=>reject(new Error('TSETMC timeout (15s)')),15000))]);searched=direct?[direct]:[]}else{searched=await Promise.race([globalPulseTsetmcSearch(query),new Promise((_,reject)=>setTimeout(()=>reject(new Error('TSETMC search timeout (20s)')),20000))])}}catch(error){searchError=error}items=toItems([...configured,...searched]);try{source?.postMessage({type:'rahdata-tse-market-search-results',requestId,items,error:!items.length&&searchError?String(searchError?.message||searchError):undefined,pending:false},'*')}catch{}})();return}if(d&&d.type==='rahdata-select-tse-market-symbol'){const item=registerTseMarketSymbol(d.item),listId=['list1','list2','list3','list4','list5','list6'].includes(d.listId)?d.listId:'list1';if(item){openListPickerId=null;rahMultiCloseSymbolPicker();rememberListSelection(item,listId);sendSymbolTabState();open('symbol',item,listId)}return}if(d&&d.type==='rahdata-price-alert-fired'){const a=d.alert||{},direction=a.direction==='below'?'below':'above',symbol=String(a.symbol||a.chartKey||'RAHDATA'),target=Number(a.target),price=Number(d.currentPrice),when=new Date(Number(d.timestamp)||Date.now()).toLocaleString('en-US');const title=(a.edited?'RAHDATA Price Alert Updated · ':'RAHDATA Price Alert · ')+symbol;const message=a.edited?(symbol+' Price alert line moved. New alert price: '+(Number.isFinite(target)?target:'—')+'. Current price: '+(Number.isFinite(price)?price:'—')+'. Time: '+when+'.'):(symbol+' crossed '+direction+' the target price '+(Number.isFinite(target)?target:'—')+'. Current price: '+(Number.isFinite(price)?price:'—')+'. Price '+(direction==='above'?'+':'-')+'. Time: '+when+'.');sendDashboardNotification(title,message,'./icon-192.png',direction==='above'?'BUY':'SELL',direction==='above'?'up':'down').catch(error=>console.warn('RAHDATA price notification failed:',error));sendEmailNotification(title,message).catch(error=>console.warn('RAHDATA price alert email failed:',error));return}if(d&&d.type==='rahdata-close')close();if(d==='rahdata:usd')show('usd');if(d==='rahdata:coin')show('coin');if(d&&d.type==='rahdata-symbol-request'){if(paneIndex>=0&&rahMultiLayoutCount>1&&paneIndex!==rahMultiActiveIndex){const requestedPane=rahMultiPanes[paneIndex];if(requestedPane?.mode==='symbol')void rahMultiSendCachedSymbol(requestedPane)}else sendActiveSymbolData(d.timeframe||'1',d.force===true)};if(d&&d.type==='rahdata-refresh-all-chart-history'){const extra=[];if(activeSymbol?.type==='crypto'&&activeSymbol.symbol)extra.push(activeSymbol.symbol);if(window.__rahdataHistoryRefreshTask){window.__rahdataHistoryRefreshTask.then(()=>{if(current==='symbol'&&activeSymbol)sendActiveSymbolData(d.timeframe||'1',true)}).catch(()=>{})}else{window.__rahdataHistoryRefreshTask=Promise.resolve().then(()=>window.__rahdataRefreshAllChartHistory?window.__rahdataRefreshAllChartHistory(extra):null).then(result=>{if(result?.failures?.length)console.warn('Rahdata full chart history refresh completed with source errors',result.failures);if(current==='symbol'&&activeSymbol)sendActiveSymbolData(d.timeframe||'1',true);return result}).catch(error=>{console.warn('Rahdata full chart history refresh failed',error)}).finally(()=>{window.__rahdataHistoryRefreshTask=null})}}if(d&&d.type==='rahdata-symbol-timeframe'&&activeSymbol&&String(d.key||'')===String(activeSymbol.key)){activeSymbolSelectedTimeframe=String(d.timeframe||'1');if(activeSymbol.type==='tse')void sendActiveSymbolTseBars(activeSymbol,d.timeframe,activeSymbolDataGeneration);else if(activeSymbol.type==='twelve')void syncSymbolHistoryFromRemote(activeSymbol,true);else if((activeSymbol.type==='crypto'&&(activeSymbolSelectedTimeframe==='D'||activeSymbolSelectedTimeframe==='W'))||(activeSymbol.type==='commodity'&&activeSymbolSelectedTimeframe==='D'))void sendActiveSymbolDailyOhlc(activeSymbol,activeSymbolDataGeneration);}if(d&&d.type==='rahdata-symbol-tab-click')handleSymbolTabClick(d.group);if(d&&d.type==='rahdata-show-list')sendSymbolList(d.group==='all'?'all':d.group==='global'?'global':'crypto');if(d&&d.type==='rahdata-select-symbol')openCatalogSymbol(String(d.key||''),['list1','list2','list3','list4','list5','list6'].includes(d.listId)?d.listId:'list1');if(d&&d.type==='rahdata-select-external-symbol'){const item=registerTwelveSymbol(d.item),listId=['list1','list2','list3','list4','list5','list6'].includes(d.listId)?d.listId:'list1';if(item){openListPickerId=null;rahMultiCloseSymbolPicker();rememberListSelection(item,listId);sendSymbolTabState();open('symbol',item,listId)}}});
  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&overlay.classList.contains('open'))close()});
