@@ -7285,7 +7285,7 @@ h1 {
         <button type="button" class="signal-header-title" id="cryptoSignalChatOpen" aria-label="Open global chat" title="Open global chat">Crypto Signal <span class="csc-header-online-count" id="cscHeaderOnlineCount" aria-label="users online">0</span><span class="csc-unread-badge" id="cscUnreadBadge" hidden>0</span></button>
         <span class="signal-header-cache-actions" aria-label="GLOBAL backup controls">
             <button type="button" id="globalPulseCacheExport" class="global-pulse-cache-action" aria-label="Select Record output files to download" title="Choose which Record JSON files to download"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 17v3h16v-3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <button type="button" id="globalPulseCacheImport" class="global-pulse-cache-action" aria-label="Import cache backup" title="Restore backup into this browser cache"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21V9m0 0 4.5 4.5M12 9l-4.5 4.5M4 7V4h16v3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <button type="button" id="globalPulseCacheImport" class="global-pulse-cache-action" aria-label="Import cache backup or data.json" title="Import Record files, data.json or a full dashboard backup"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21V9m0 0 4.5 4.5M12 9l-4.5 4.5M4 7V4h16v3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </span>
         <small id="signalInfo">-</small>
         <input type="file" id="globalPulseCacheFile" accept="application/json,application/x-ndjson,.json,.jsonl,.ndjson" multiple hidden>
@@ -8498,8 +8498,41 @@ h1 {
  }
  let resolveBootstrap;const promise=new Promise(resolve=>{resolveBootstrap=resolve});window.__financialRecordBootstrap=promise;
  let currentSnapshot=null,refreshTask=null;
+ // The full Record bootstrap belongs to a page session, not to every reload.
+ // sessionStorage normally survives a reload in the same tab; some embedded
+ // WebViews do not preserve it reliably, so also inspect the browser navigation
+ // type. A reload with an existing IndexedDB snapshot must never restart the
+ // full-download progress. A new page/tab opened after the previous one closed
+ // has navigation type 'navigate' and a fresh sessionStorage namespace.
+ const BOOT_REFRESH_SESSION_KEY='financialRecordBootstrapRefreshSessionV2';
+ const isDocumentReload=()=>{
+  try{
+   const entry=performance.getEntriesByType?.('navigation')?.[0];
+   if(entry?.type)return entry.type==='reload';
+  }catch{}
+  try{return !!(performance.navigation&&performance.navigation.type===1)}catch{}
+  return false;
+ };
+ const shouldRunInitialRecordRefresh=(cached)=>{
+  if(window.__financialRecordBootstrapRefreshStarted)return false;
+  try{if(sessionStorage.getItem(BOOT_REFRESH_SESSION_KEY)==='1')return false}catch{}
+  // A hard/toolbar refresh is not a new app opening. Keep cached dashboard data
+  // and let the existing live/periodic update systems continue independently.
+  if(cached?.raw!==undefined&&isDocumentReload())return false;
+  window.__financialRecordBootstrapRefreshStarted=true;
+  // Mark before scheduling the network task so even a reload during the initial
+  // download cannot start a second copy of the same full bootstrap.
+  try{sessionStorage.setItem(BOOT_REFRESH_SESSION_KEY,'1')}catch{}
+  return true;
+ };
  const begin=async()=>{let cached=null;try{cached=await readCache()}catch(e){console.warn('Split Record IndexedDB read failed',e)}
   if(cached?.raw!==undefined){currentSnapshot=cached;resolveBootstrap(cached);paint(100)}
+  // On ordinary reloads, retain the cached snapshot and leave the progress bar
+  // complete. On a genuinely new page session, refresh the snapshot once.
+  if(!shouldRunInitialRecordRefresh(cached)){
+   if(!cached)resolveBootstrap(null);
+   return;
+  }
   const refresh=async()=>{try{const fresh=await refreshRemote(cached,{syncAll:false});currentSnapshot=fresh;if(!cached)resolveBootstrap(fresh);return fresh}catch(e){console.warn('Split Record background refresh failed; local cache retained',e);paint(cached?.raw!==undefined?100:0,cached?.raw!==undefined?'complete':'error');if(!cached)resolveBootstrap(null);return currentSnapshot||cached}};
   if('requestIdleCallback'in window)requestIdleCallback(()=>{void refresh()},{timeout:1800});else setTimeout(()=>{void refresh()},cached?.raw!==undefined?1200:350);
  };
@@ -16034,6 +16067,45 @@ function globalPulseShowDownloadFailureReport(sync,selectedOutputFiles=[]){
     close.addEventListener("click",()=>overlay.remove());actions.append(retry,close);panel.appendChild(actions);overlay.appendChild(panel);overlay.addEventListener("click",e=>{if(e.target===overlay)overlay.remove()});document.body.appendChild(overlay);
 }
 
+async function globalPulseImportDashboardDataPayload(payload){
+    if(typeof isValidDashboardData!=='function'||!isValidDashboardData(payload)){
+        throw new Error('The selected data.json does not contain a valid transactions array or cryptoHoldings object.');
+    }
+    // Let any startup GitHub request finish first. The manually selected file
+    // is then saved last, so an older in-flight response cannot overwrite it.
+    if(dashboardLoadInProgress){
+        try{await dashboardLoadInProgress;}catch(error){}
+        await Promise.resolve();
+    }
+    if(!saveLocalData(payload)){
+        throw new Error('data.json could not be saved to the dashboard cache. Check browser storage space/permissions.');
+    }
+    const cached=loadCachedDashboardData();
+    if(!isValidDashboardData(cached)){
+        throw new Error('data.json was read but the saved dashboard cache could not be verified.');
+    }
+    clearPageIssue('data-json');
+    let applied=false,applyError='';
+    // Re-render from local cache only. This deliberately does not fetch data.json
+    // from GitHub or refresh the ordinary market feeds during a manual import.
+    try{
+        await loadDashboardData({cacheOnly:true});
+        applied=true;
+    }catch(error){
+        applyError=String(error?.message||error);
+        console.warn('Imported data.json is cached; immediate cache-only render did not finish:',error);
+    }
+    let bankRatePeriods=0;
+    try{bankRatePeriods=typeof parseBankRatePeriods==='function'?parseBankRatePeriods(payload.bankRatePeriods).length:(Array.isArray(payload.bankRatePeriods)?payload.bankRatePeriods.length:0);}catch(error){}
+    return {
+        transactions:Array.isArray(payload.transactions)?payload.transactions.length:0,
+        holdings:payload.cryptoHoldings&&typeof payload.cryptoHoldings==='object'&&!Array.isArray(payload.cryptoHoldings)?Object.keys(payload.cryptoHoldings).length:0,
+        bankRatePeriods,
+        applied,
+        applyError
+    };
+}
+
 function initGlobalPulseCacheBackupControls(){
     const exportBtn=$("globalPulseCacheExport"),importBtn=$("globalPulseCacheImport"),fileInput=$("globalPulseCacheFile");
     if(!exportBtn||!importBtn||!fileInput)return;
@@ -16047,8 +16119,8 @@ function initGlobalPulseCacheBackupControls(){
     const restoreIcon=button=>{
         button.innerHTML=originalIcons.get(button)||'';
         button.classList.remove('is-complete');
-        button.setAttribute('aria-label',button===exportBtn?'Select Record output files':'Import cache backup');
-        button.title=button===exportBtn?'Choose which Record JSON files to download':'Restore cache backup into this browser cache';
+        button.setAttribute('aria-label',button===exportBtn?'Select Record output files':'Import Record files, data.json or a full dashboard backup');
+        button.title=button===exportBtn?'Choose which Record JSON files to download':'Import Record files, data.json or a full dashboard backup';
     };
     exportBtn.addEventListener("click",async()=>{
         const selectedOutputFiles=await globalPulseShowDownloadSelection();
@@ -16076,6 +16148,25 @@ function initGlobalPulseCacheBackupControls(){
         const files=Array.from(fileInput.files||[]);if(!files.length)return;
         importBtn.disabled=true;
         try{
+            // A single data.json is a dashboard data feed, not a FinancialRecord
+            // backup. Import it through the exact same cache writer used by GitHub.
+            if(files.length===1){
+                const file=files[0];
+                const isNamedDataJson=/^data(?:\s*\(\d+\))?\.json$/i.test(String(file.name||''));
+                let parsed=null,parseFailure=null;
+                try{parsed=JSON.parse(String(await globalPulseReadBackupFile(file)||'').replace(/^\uFEFF/,''));}
+                catch(error){parseFailure=error;}
+                if(isNamedDataJson||isValidDashboardData(parsed)){
+                    if(!isValidDashboardData(parsed)){
+                        throw new Error('The selected data.json is not valid. It must contain a transactions array and/or a cryptoHoldings object. '+String(parseFailure?.message||''));
+                    }
+                    const result=await globalPulseImportDashboardDataPayload(parsed);
+                    componentIssue('backup-import',false);
+                    showCompleted(importBtn);
+                    alert(`data.json وارد کش داشبورد شد.\nتراکنش‌ها: ${result.transactions}\nدارایی‌های رمزارزی: ${result.holdings}\nدوره‌های نرخ بانکی: ${result.bankRatePeriods}\n\n${result.applied?'اطلاعات از کش خوانده و در صفحه اعمال شد.':'اطلاعات در کش ذخیره شد؛ برای اعمال در نمایش، صفحه را یک بار تازه‌سازی کنید.'}\n\nدریافت خودکار بعدی از GitHub همچنان فعال است.`);
+                    return;
+                }
+            }
             const isSplit=files.every(file=>/^Record-[A-Za-z0-9_-]+(?:\s*\(\d+\))?\.json$/i.test(String(file.name||'')));
             if(!isSplit&&files.length===1){
                 const result=await globalPulseImportCacheBackup(files[0]);
@@ -28432,9 +28523,11 @@ async function rahLiveCommodity(item,generation){
   });
  });
  window.addEventListener('message',e=>{const incoming=e.data;const nestedPaneMessage=!!(incoming&&incoming.type==='rahdata-nested-pane-message');const paneIndex=nestedPaneMessage?Number(incoming.paneIndex):rahMultiIndexForSource(e.source);const sharedShellSource=rahMultiShellMode&&rahMultiShellFrame?.contentWindow===e.source;const cachedSource=Array.from(rahChartFrameCache.values()).some(f=>f&&f.contentWindow===e.source);if(!nestedPaneMessage&&!sharedShellSource&&!cachedSource&&paneIndex<0)return;const d=nestedPaneMessage?incoming.data:incoming;if(d&&d.type==='rahdata-logo-refresh-request'){
- const runCacheFirstRefresh=async()=>{
-  const extra=[];
-  if(activeSymbol?.type==='crypto'&&activeSymbol.symbol)extra.push(activeSymbol.symbol);
+ // RAHDATA's R control is cache-only. Do not call
+ // globalPulseRefreshAllHistorySources() here: that function downloads every
+ // dashboard history source and resets the Financial Dashboard title progress.
+ if(window.__rahdataLocalCacheRefreshPromise)return;
+ const refreshChartFromLocalCache=async()=>{
   if(rahMultiShellMode&&rahMultiPanes.length){
    const indices=rahMultiPanes.map((_,i)=>i);
    rahMultiSavePaneStates();
@@ -28448,7 +28541,6 @@ async function rahLiveCommodity(item,generation){
     target.addEventListener('load',finish,{once:true});setTimeout(finish,8000);
     pane.docKey='';rahMultiLoadPane(i,pane.mode,pane.item);
    }));
-   rahMultiPostPaneStates();rahMultiSavePaneStates();
    await Promise.all(loads);
   }else{
    const target=Array.from(rahChartFrameCache.values()).find(candidate=>candidate&&candidate.contentWindow===e.source)||frame;
@@ -28463,32 +28555,11 @@ async function rahLiveCommodity(item,generation){
     await loaded;
    }
   }
-  // First render is always from the complete local cache. Only after that do we
-  // fetch the online sources; their merge is additive and cannot erase cached timestamps.
-  let syncResult=null;
-  try{syncResult=await globalPulseRefreshAllHistorySources(extra)}
-  catch(error){console.warn('RAHDATA full history refresh failed; local cache remains active',error)}
-  if(syncResult?.failures?.length)console.warn('RAHDATA refresh completed with source failures; successful sources were merged',syncResult.failures);
-  if(rahMultiShellMode&&rahMultiPanes.length){
-   for(const pane of rahMultiPanes){
-    if(!pane?.frame?.isConnected)continue;
-    if(pane.mode==='symbol'&&pane.item)await rahMultiSendCachedSymbol(pane);
-    else if(pane.mode==='usd'||pane.mode==='coin'){
-     try{pane.frame.contentWindow?.postMessage({type:'rahdata-persist-now'},'*')}catch{}
-     // A second document load re-reads the just-merged numeric history stores.
-     const target=pane.frame,doc=String(target.srcdoc||'');
-     rahWatchFrame(target,doc.replace(/<script>\(function rahFrameMonitor[\s\S]*?<\/script>/,''));
-    }
-   }
-  }else if(current==='symbol'&&activeSymbol){
-   try{await sendActiveSymbolData(rahMultiTimeframe(frame),false)}catch(error){console.warn('RAHDATA final symbol cache re-hydration failed',error)}
-  }else if(frame?.isConnected){
-   const target=frame,doc=String(target.srcdoc||'');
-   try{rahWatchFrame(target,doc.replace(/<script>\(function rahFrameMonitor[\s\S]*?<\/script>/,''))}catch(error){console.warn('RAHDATA final chart cache reload failed',error)}
-  }
   rahMultiPostPaneStates();rahMultiSavePaneStates();
  };
- void runCacheFirstRefresh().catch(error=>console.warn('RAHDATA R refresh sequence failed; existing chart data retained',error));
+ window.__rahdataLocalCacheRefreshPromise=refreshChartFromLocalCache().catch(error=>{
+  console.warn('RAHDATA local-cache refresh failed; existing chart data retained',error);
+ }).finally(()=>{window.__rahdataLocalCacheRefreshPromise=null});
  return;
 }if(sharedShellSource&&d&&d.type==='rahdata-shared-control'){rahMultiForwardControl(d);return}if(sharedShellSource&&d&&d.type==='rahdata-pane-activate')return;if(sharedShellSource&&d&&d.type==='rahdata-symbol-request')return;if(paneIndex>=0&&rahMultiLayoutCount>1&&d&&d.type==='rahdata-pane-activate'){if(paneIndex!==rahMultiActiveIndex)rahMultiActivatePane(paneIndex,true);return}if(d&&d.type==='rahdata-layout-change'){if(paneIndex>=0&&rahMultiShellMode&&paneIndex!==rahMultiActiveIndex)rahMultiActivatePane(paneIndex,false);rahSetChartLayout(d.count);return}if(paneIndex>=0&&rahMultiLayoutCount>1&&paneIndex!==rahMultiActiveIndex&&(d==='rahdata:usd'||d==='rahdata:coin'||(d&&['rahdata-symbol-tab-click','rahdata-show-list','rahdata-select-symbol','rahdata-select-external-symbol','rahdata-select-tse-market-symbol'].includes(d.type))))rahMultiActivatePane(paneIndex,false);if(d&&d.type==='rahdata-tse-market-search'){const source=ev.source,requestId=String(d.requestId||''),query=String(d.query||'').trim();(async()=>{const normalizeTseQuery=value=>String(value||'').normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u064B-\u065F\u0670]/g,'').replace(/[\s\u200c\u200f\u200e]+/g,'').toLocaleUpperCase('fa-IR');const normalized=normalizeTseQuery(query);const globalTse=typeof globalSymbolCatalog==='function'?globalSymbolCatalog().filter(x=>x&&x.type==='tse'):[];const known=[...globalPulseTsetmcGetSlots(),...globalTse,...(Array.isArray(globalPulseTsetmcEditorResults)?globalPulseTsetmcEditorResults:[]),...(typeof rahTseMarketCatalog!=='undefined'?[...rahTseMarketCatalog.values()]:[])];const configured=known.filter(x=>x&&(x.insCode||x.instrumentCode)&&x.symbol).filter(x=>{const symbol=normalizeTseQuery(x.symbol),name=normalizeTseQuery(x.name||x.companyName||x.symbol);return symbol.includes(normalized)||name.includes(normalized)||normalized.includes(symbol)}).map(x=>({insCode:String(x.insCode||x.instrumentCode),symbol:String(x.symbol),name:String(x.name||x.companyName||x.symbol),flowTitle:String(x.flowTitle||''),flow:Number(x.flow||0)}));const toItems=rows=>{const seen=new Set(),items=[];for(const raw of rows){const item=registerTseMarketSymbol(raw);if(!item||seen.has(item.key))continue;seen.add(item.key);items.push(item)}return items};let items=toItems(configured);try{source?.postMessage({type:'rahdata-tse-market-search-results',requestId,items,pending:true},'*')}catch{}let searched=[],searchError=null;try{if(/^\d{8,}$/.test(query)){const direct=await Promise.race([globalPulseTsetmcGetInstrumentInfo(query),new Promise((_,reject)=>setTimeout(()=>reject(new Error('TSETMC timeout (15s)')),15000))]);searched=direct?[direct]:[]}else{searched=await Promise.race([globalPulseTsetmcSearch(query),new Promise((_,reject)=>setTimeout(()=>reject(new Error('TSETMC search timeout (20s)')),20000))])}}catch(error){searchError=error}items=toItems([...configured,...searched]);try{source?.postMessage({type:'rahdata-tse-market-search-results',requestId,items,error:!items.length&&searchError?String(searchError?.message||searchError):undefined,pending:false},'*')}catch{}})();return}if(d&&d.type==='rahdata-select-tse-market-symbol'){const item=registerTseMarketSymbol(d.item),listId=['list1','list2','list3','list4','list5','list6'].includes(d.listId)?d.listId:'list1';if(item){openListPickerId=null;rahMultiCloseSymbolPicker();rememberListSelection(item,listId);sendSymbolTabState();open('symbol',item,listId)}return}if(d&&d.type==='rahdata-price-alert-fired'){const a=d.alert||{},direction=a.direction==='below'?'below':'above',symbol=String(a.symbol||a.chartKey||'RAHDATA'),target=Number(a.target),price=Number(d.currentPrice),when=new Date(Number(d.timestamp)||Date.now()).toLocaleString('en-US');const title=(a.edited?'RAHDATA Price Alert Updated · ':'RAHDATA Price Alert · ')+symbol;const message=a.edited?(symbol+' Price alert line moved. New alert price: '+(Number.isFinite(target)?target:'—')+'. Current price: '+(Number.isFinite(price)?price:'—')+'. Time: '+when+'.'):(symbol+' crossed '+direction+' the target price '+(Number.isFinite(target)?target:'—')+'. Current price: '+(Number.isFinite(price)?price:'—')+'. Price '+(direction==='above'?'+':'-')+'. Time: '+when+'.');sendDashboardNotification(title,message,'./icon-192.png',direction==='above'?'BUY':'SELL',direction==='above'?'up':'down').catch(error=>console.warn('RAHDATA price notification failed:',error));sendEmailNotification(title,message).catch(error=>console.warn('RAHDATA price alert email failed:',error));return}if(d&&d.type==='rahdata-close')close();if(d==='rahdata:usd')show('usd');if(d==='rahdata:coin')show('coin');if(d&&d.type==='rahdata-symbol-request'){if(paneIndex>=0&&rahMultiLayoutCount>1&&paneIndex!==rahMultiActiveIndex){const requestedPane=rahMultiPanes[paneIndex];if(requestedPane?.mode==='symbol')void rahMultiSendCachedSymbol(requestedPane)}else sendActiveSymbolData(d.timeframe||'1',d.force===true)};if(d&&d.type==='rahdata-refresh-all-chart-history'){const extra=[];if(activeSymbol?.type==='crypto'&&activeSymbol.symbol)extra.push(activeSymbol.symbol);if(window.__rahdataHistoryRefreshTask){window.__rahdataHistoryRefreshTask.then(()=>{if(current==='symbol'&&activeSymbol)sendActiveSymbolData(d.timeframe||'1',true)}).catch(()=>{})}else{window.__rahdataHistoryRefreshTask=Promise.resolve().then(()=>window.__rahdataRefreshAllChartHistory?window.__rahdataRefreshAllChartHistory(extra):null).then(result=>{if(result?.failures?.length)console.warn('Rahdata full chart history refresh completed with source errors',result.failures);if(current==='symbol'&&activeSymbol)sendActiveSymbolData(d.timeframe||'1',true);return result}).catch(error=>{console.warn('Rahdata full chart history refresh failed',error)}).finally(()=>{window.__rahdataHistoryRefreshTask=null})}}if(d&&d.type==='rahdata-symbol-timeframe'&&activeSymbol&&String(d.key||'')===String(activeSymbol.key)){activeSymbolSelectedTimeframe=String(d.timeframe||'1');if(activeSymbol.type==='tse')void sendActiveSymbolTseBars(activeSymbol,d.timeframe,activeSymbolDataGeneration);else if(activeSymbol.type==='twelve')void syncSymbolHistoryFromRemote(activeSymbol,true);else if((activeSymbol.type==='crypto'&&(activeSymbolSelectedTimeframe==='D'||activeSymbolSelectedTimeframe==='W'))||(activeSymbol.type==='commodity'&&activeSymbolSelectedTimeframe==='D'))void sendActiveSymbolDailyOhlc(activeSymbol,activeSymbolDataGeneration);}if(d&&d.type==='rahdata-symbol-tab-click')handleSymbolTabClick(d.group);if(d&&d.type==='rahdata-show-list')sendSymbolList(d.group==='all'?'all':d.group==='global'?'global':'crypto');if(d&&d.type==='rahdata-select-symbol')openCatalogSymbol(String(d.key||''),['list1','list2','list3','list4','list5','list6'].includes(d.listId)?d.listId:'list1');if(d&&d.type==='rahdata-select-external-symbol'){const item=registerTwelveSymbol(d.item),listId=['list1','list2','list3','list4','list5','list6'].includes(d.listId)?d.listId:'list1';if(item){openListPickerId=null;rahMultiCloseSymbolPicker();rememberListSelection(item,listId);sendSymbolTabState();open('symbol',item,listId)}}});
  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&overlay.classList.contains('open'))close()});
@@ -28953,7 +29024,10 @@ async function rahLiveCommodity(item,generation){
  // Poll the native durable inbox while the Android app is visible. This imports
  // messages arriving from the server that is NOT selected for outbound sending.
  if(window.AndroidNotifications&&typeof window.AndroidNotifications.getPendingChatMessages==='function'){
-  setInterval(()=>{if(chatCryptoKey&&!document.hidden)syncNativePendingChatMessages().catch(error=>console.warn('SHADI inbox sync failed:',error))},1600);
+  // Native inbox polling is intentionally throttled: the OS notification
+ // service remains independent, while the WebView imports pending messages
+ // every 5 seconds instead of waking the main thread roughly 37 times/minute.
+ setInterval(()=>{if(chatCryptoKey&&!document.hidden)syncNativePendingChatMessages().catch(error=>console.warn('SHADI inbox sync failed:',error))},5000);
  }
 
  async function e2eeEncryptWithKey(plain,key){const iv=crypto.getRandomValues(new Uint8Array(12)),data=new TextEncoder().encode(String(plain));const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:E2EE_AAD,tagLength:128},key,data);const packet=new Uint8Array(iv.length+encrypted.byteLength);packet.set(iv,0);packet.set(new Uint8Array(encrypted),iv.length);return E2EE_PREFIX+e2eeToB64(packet)}
