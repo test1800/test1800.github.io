@@ -14381,6 +14381,14 @@ function globalPulseSessionBoundary(now,def){
 const GLOBAL_PULSE_ECONOMIC_URL = "https://www.economicium.com/data/economic-calendar.json";
 let globalPulseEconomicEvents = [];
 let globalPulseEconomicLoadedAt = 0;
+// The native Android bridge only needs the selected event when it changes.
+// Re-sending the same state every second can cause alarm engines to reschedule
+// or duplicate the same reminder on some WebView implementations.
+let globalPulseEconomicNativeStateKey = "";
+// At-most-once guards for economic alerts. Reserve the event BEFORE awaiting
+// the notification bridge so the one-second clock cannot launch duplicates.
+const globalPulseEconomicNoticeInFlight = new Set();
+const globalPulseEconomicNoticeMemory = new Set();
 
 /*
  * Economicium's public calendar is a JSON snapshot.  The current response is:
@@ -14494,10 +14502,20 @@ function globalPulseEconomicUpdate(now=new Date()){
     if(country) country.textContent=c||"—";
     if(summary) summary.textContent=globalPulseEconomicSummary(event);
     timer.textContent=globalPulseCountdown(next.diff);
-    // Persist the currently displayed next event to native SharedPreferences as well.
-    // This is the hand-off that lets the native notification engine keep the ECONOMIC
-    // 5-minute alert working after the app is closed or the network disappears.
-    try { if(window.AndroidNotifications?.setGlobalEconomicState) window.AndroidNotifications.setGlobalEconomicState(c,title,next.date.getTime()); } catch(e){}
+    // Hand the selected event to Android once per event, not on every clock tick.
+    // The native scheduler owns the 5-minute alert while the Android bridge is active;
+    // the WebView exact-time alert is handled separately below.
+    const nativeStateKey = `${next.date.getTime()}|${c}|${title}`;
+    if (nativeStateKey !== globalPulseEconomicNativeStateKey) {
+        globalPulseEconomicNativeStateKey = nativeStateKey;
+        try {
+            if (window.AndroidNotifications?.setGlobalEconomicState) {
+                window.AndroidNotifications.setGlobalEconomicState(c,title,next.date.getTime());
+            }
+        } catch(e) {
+            globalPulseEconomicNativeStateKey = "";
+        }
+    }
     state.title=`${c} • ${title} • ${next.date.toISOString()}`;
     state.classList.remove("open","closed");
     if(root){
@@ -16184,36 +16202,102 @@ function initGlobalPulseCacheBackupControls(){
     });
 }
 
+function globalPulseEconomicFindNoticeTarget(now, minDiff, maxDiff){
+    let best = null;
+    for (const event of globalPulseEconomicEvents) {
+        const date = globalPulseEconomicDate(event);
+        if (!date) continue;
+        const diff = date.getTime() - now.getTime();
+        if (diff < minDiff || diff > maxDiff) continue;
+        // Notification timing is chronological: use the nearest event in the
+        // requested window rather than the dashboard's relevance-ranked card.
+        if (!best || diff < best.diff) {
+            best = {event, date, diff};
+        }
+    }
+    return best;
+}
+
+function globalPulseReserveEconomicNotice(storageKey, key){
+    const fullKey = `${storageKey}|${key}`;
+    if (globalPulseEconomicNoticeInFlight.has(fullKey) || globalPulseEconomicNoticeMemory.has(fullKey)) return false;
+
+    let sent = new Set();
+    try {
+        sent = new Set((localStorage.getItem(storageKey) || "").split("|").filter(Boolean));
+    } catch(e) {}
+    if (sent.has(key)) {
+        globalPulseEconomicNoticeMemory.add(fullKey);
+        return false;
+    }
+
+    // Reserve synchronously BEFORE the async notification operation. This
+    // closes the race created by the one-second setInterval clock.
+    sent.add(key);
+    globalPulseEconomicNoticeInFlight.add(fullKey);
+    globalPulseEconomicNoticeMemory.add(fullKey);
+    try {
+        localStorage.setItem(storageKey, Array.from(sent).slice(-60).join("|"));
+    } catch(e) {}
+    return true;
+}
+
 async function globalPulseCheckEconomicNotification(now){
     if(!globalPulseNotificationAllowed(now)) return;
-    const next=globalPulseEconomicFindNext(now);
-    if(!next || next.diff>5*60*1000 || next.diff<0) return;
-    const key=`economic_${next.date.getTime()}`;
-    try{
-        const sent=new Set((localStorage.getItem("globalPulseEconomicNotice-v1")||"").split("|"));
-        if(sent.has(key)) return;
-        const title=String(next.event?.title||next.event?.name||next.event?.event||"Economic Event").trim();
-        const country=String(next.event?.country||next.event?.currency||"").trim();
-        await sendDashboardNotification(`📅 ECONOMIC${country?" · "+country:""}`,`${title} starts in 5 minutes`,"./icon-192.png","GLOBAL_TIME");
-        sent.add(key); localStorage.setItem("globalPulseEconomicNotice-v1",Array.from(sent).slice(-30).join("|"));
-    }catch(e){}
+
+    // In Android WebView the native alarm scheduler receives the selected event
+    // through setGlobalEconomicState and owns the 5-minute notification. Avoid
+    // sending a second copy from JavaScript.
+    if (window.AndroidNotifications && typeof window.AndroidNotifications.setGlobalEconomicState === "function") return;
+
+    const next = globalPulseEconomicFindNoticeTarget(now, 0, 5*60*1000);
+    if(!next) return;
+    const key = `economic_${next.date.getTime()}`;
+    const storageKey = "globalPulseEconomicNotice-v1";
+    if (!globalPulseReserveEconomicNotice(storageKey, key)) return;
+
+    const title = String(next.event?.title || next.event?.name || next.event?.event || "Economic Event").trim();
+    const country = String(next.event?.country || next.event?.currency || "").trim();
+    try {
+        await sendDashboardNotification(
+            `📅 ECONOMIC${country ? " · "+country : ""}`,
+            `${title} starts in 5 minutes`,
+            "./icon-192.png",
+            "GLOBAL_TIME"
+        );
+    } catch(e) {
+        console.warn("Economic 5-minute notification failed:", e);
+    } finally {
+        globalPulseEconomicNoticeInFlight.delete(`${storageKey}|${key}`);
+    }
 }
 
 async function globalPulseCheckEconomicExactNotification(now){
     if(!globalPulseNotificationAllowed(now)) return;
-    const next=globalPulseEconomicFindNext(now);
-    if(!next || next.diff>30000 || next.diff<0) return;
-    const key=`economic_exact_${next.date.getTime()}`;
-    try{
-        const sent=new Set((localStorage.getItem("globalPulseEconomicExactNotice-v1")||"").split("|"));
-        if(sent.has(key)) return;
-        const title=String(next.event?.title||next.event?.name||next.event?.event||"Economic Event").trim();
-        const country=String(next.event?.country||next.event?.currency||"").trim();
-        await sendDashboardNotification(`🔔 ECONOMIC${country?" · "+country:""}`,`${title} is now live`,"./icon-192.png","GLOBAL_TIME");
-        sent.add(key); localStorage.setItem("globalPulseEconomicExactNotice-v1",Array.from(sent).slice(-30).join("|"));
-    }catch(e){}
-}
 
+    // The market clock ticks once per second. Allow a small 5-second grace
+    // AFTER the scheduled timestamp for normal timer jitter, never 30 seconds early.
+    const next = globalPulseEconomicFindNoticeTarget(now, -5000, 0);
+    if(!next) return;
+    const key = `economic_exact_${next.date.getTime()}`;
+    const storageKey = "globalPulseEconomicExactNotice-v1";
+    if (!globalPulseReserveEconomicNotice(storageKey, key)) return;
+
+    const title = String(next.event?.title || next.event?.name || next.event?.event || "Economic Event").trim();
+    const country = String(next.event?.country || next.event?.currency || "").trim();
+    try {
+        await sendDashboardNotification(
+            `🔔 ECONOMIC${country ? " · "+country : ""}`,
+            `${title} is now live`,
+            "./icon-192.png",
+            "GLOBAL_TIME"
+        );
+    } catch(e) {
+        console.warn("Economic exact-time notification failed:", e);
+    } finally {
+        globalPulseEconomicNoticeInFlight.delete(`${storageKey}|${key}`);
+    }
+}
 async function globalPulseCheckSessionNotifications(now){
     if(!globalPulseNotificationAllowed(now)) return;
     for(const [name,def] of Object.entries(GLOBAL_PULSE_SESSION_DEFS)){
@@ -16306,6 +16390,7 @@ function globalPulseUpdateMarketClock(){
     globalPulseCheckIranNotification(now);
     globalPulseCheckSessionNotifications(now);
     globalPulseCheckEconomicNotification(now);
+    globalPulseCheckEconomicExactNotification(now);
 }
 
 function startGlobalPulseMarketClock(){
